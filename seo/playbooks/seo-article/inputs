@@ -1,0 +1,14 @@
+# What the cockpit asks for when a project starts. `client` inputs are asked once and kept
+# in memory/clients/<client>/profile.md, so the next article for that client skips them.
+# input        type             per      need  label
+keyword        text             project  yes   Primary keyword
+language       choice:de,en,fr  project  yes   Language
+audience       text             project  no    Audience
+angle          longtext         project  no    Angle and must-haves
+pages-to-beat  urls             project  no    Pages to beat
+website        url              client   yes   Website
+market         text             client   yes   Market
+author         text             client   yes   Author
+voice          longtext         client   no    Tone of voice
+voice-samples  files            client   no    Texts in their voice
+competitors    urls             client   no    Competitors

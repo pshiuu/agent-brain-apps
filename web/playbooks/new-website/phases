@@ -1,0 +1,20 @@
+# phase         role                 fix-role (who fixes when this review FAILs)
+intake          intake
+intake-gate     human                intake
+blueprint       content-strategist
+blueprint-gate  human                content-strategist
+brand           brand-designer
+brand-gate      human                brand-designer
+concept         web-designer
+concept-review  design-reviewer      web-designer
+concept-gate    human                web-designer
+design          web-designer
+design-review   design-reviewer      web-designer
+scaffold        payload-scaffolder
+port            payload-porter
+code-review     code-reviewer        payload-porter
+seed            content-seeder
+qa              qa                   payload-porter
+launch-gate     human                payload-porter
+export          release-packager
+retro           retro

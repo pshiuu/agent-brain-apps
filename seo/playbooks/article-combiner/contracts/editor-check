@@ -1,0 +1,5 @@
+# The measured half of the check, run again after a PASS and after every fix, so neither
+# the reviewer nor the writer can hand over an article the script fails.
+input memory:content/article.md
+input memory:phases/research.md
+check 180 node "${BRAIN_SYSTEM:?}/apps/seo/skills/seo-content/article.mjs" check "${BRAIN_MEMORY:?}/projects/${BRAIN_PROJECT:?}"

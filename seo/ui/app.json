@@ -1,0 +1,5 @@
+{
+  "projectTabs": [
+    { "id": "article", "label": "Copy", "icon": "copy", "view": "article", "when": "memory:content/article.md", "studio": true }
+  ]
+}

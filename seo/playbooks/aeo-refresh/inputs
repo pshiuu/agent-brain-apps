@@ -1,0 +1,14 @@
+# What a project is handed when it starts. The cockpit asks these as a form; each answer
+# lands in the brief under its label. type: text longtext url urls number files choice:a,b
+# per: project (asked every time) or client (asked once, kept in the client profile).
+# input        type             per      need  label
+keyword        text             project  yes   Primary keyword
+page           url              project  yes   Page to refresh
+language       choice:de,en,fr  project  yes   Language
+keep           longtext         project  no    What must stay
+website        url              client   yes   Website
+market         text             client   yes   Market
+author         text             client   yes   Author
+voice          longtext         client   no    Tone of voice
+voice-samples  files            client   no    Texts in their voice
+competitors    urls             client   no    Competitors

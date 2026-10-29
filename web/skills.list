@@ -1,0 +1,4 @@
+# External skills this app pulls in: <repo> [skill-name ...], as in the base's skills.list.
+https://github.com/pshiuu/conradius-claude-skills.git html-to-payload
+payloadcms/skills payload
+Leonxlnx/taste-skill brandkit design-taste-frontend full-output-enforcement gpt-taste high-end-visual-design image-to-code imagegen-frontend-mobile imagegen-frontend-web industrial-brutalist-ui minimalist-ui redesign-existing-projects stitch-design-taste

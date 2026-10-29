@@ -1,0 +1,7 @@
+# phase        role               fix-role (who fixes when this review FAILs)
+research       seo-researcher
+plan-gate      human              seo-researcher
+rewrite        seo-writer
+editor-check   seo-reviewer       seo-writer
+final-gate     human              seo-writer
+retro          retro

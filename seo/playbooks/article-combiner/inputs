@@ -1,0 +1,15 @@
+# What a project is handed when it starts. The cockpit asks these as a form; each answer
+# lands under its label — a project answer in the brief, a client answer in the client
+# profile, so the next combine for that client skips them.
+# input        type             per      need  label
+article-a      url              project  yes   Article A
+article-b      url              project  yes   Article B
+language       choice:de,en,fr  project  yes   Language
+keyword        text             project  no    Primary keyword
+angle          longtext         project  no    Angle and must-haves
+website        url              client   yes   Website
+market         text             client   yes   Market
+author         text             client   yes   Author
+voice          longtext         client   no    Tone of voice
+voice-samples  files            client   no    Texts in their voice
+competitors    urls             client   no    Competitors

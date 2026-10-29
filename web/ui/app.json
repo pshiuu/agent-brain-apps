@@ -1,0 +1,6 @@
+{
+  "projectTabs": [
+    { "id": "design", "label": "Design", "icon": "browser", "view": "design", "when": "code:design" },
+    { "id": "brandkit", "label": "Brandkit", "icon": "palette", "view": "brandkit", "when": "code:brandkit" }
+  ]
+}
