@@ -1,0 +1,5 @@
+.DS_Store
+# Participant data never leaves this machine: not committed, not sent anywhere.
+data/raw/
+# brain-crawl scratch; a page worth keeping is moved into sources/<key>/
+crawl/
