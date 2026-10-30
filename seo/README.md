@@ -12,7 +12,8 @@ Roles: `seo-researcher`, `seo-writer`, `seo-reviewer`, `image-researcher` (plus 
 `retro`). Skill: `seo-content` — the article format, the measured checks every editor gate
 runs, and the Webflow paste the Studio's Copy tab shows. External: `seo-geo-aeo`.
 
-DataForSEO (keyword volumes, live results) is optional and still connected from the base's
-Admin → DataForSEO.
+DataForSEO (keyword volumes, live results) is optional: connect it, and choose what it may
+be spent on, in the Studio's Admin → SEO & content. app.conf declares the server, its key
+and those switches; the switches land in `system/config/seo.conf`.
 
 Tests: `node test/article.test.mjs` (the paste and the checks), run by `brain app test seo`.

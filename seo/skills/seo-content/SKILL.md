@@ -99,9 +99,9 @@ with People-also-ask and the AI Overview (SERP, live advanced), and what AI engi
 answer (AI optimization). Each call costs money: one SERP per keyword and market, not
 one per question.
 
-**Only what `$BRAIN_SYSTEM/dataforseo.conf` switches on.** It has one line per use —
+**Only what `$BRAIN_SYSTEM/config/seo.conf` switches on.** It has one line per use —
 `keywords` (volume and difficulty), `serp` (the live results), `ai` (AI optimization) —
-each `on` or `off`. For a use that is `off`, do not call those tools: get that data as if
+each `on` or `off`; a use the file does not name (or no file) is `on`. For a use that is `off`, do not call those tools: get that data as if
 DataForSEO were not connected, and say in the research that it was switched off.
 
 Without it, use web search and `brain-crawl` (the `web-crawl` skill) on the pages that
