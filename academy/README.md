@@ -98,7 +98,9 @@ Still to come: data analysis (EEG, eye tracking, fMRI, behavioural ratings).
 | `roles/`, `roles.conf` | research-librarian, research-analyst, sparring-partner, integrity-reviewer, methodologist, co-writer, academic-reviewer |
 | `skills/academy/` | the workspace format, `academy.py` (registries), the workspace template |
 | `skills/source-check/` | dossiers and `source_check.py` |
+| `ui/main.js` | the Studio's Academy pages: the list, a workspace's tabs, the graph, the integrity tab, New workspace — loaded by the Studio, reading through `/api/app-read` and staging through `/api/app-request` (installing asks for trust) |
 | `test/academy.sh` | the workspace, its lint, the Studio's requests — `brain app test academy` |
+| `test/ui.test.mjs` | `ui/main.js`'s parsing, read through the cockpit's real `appRead` |
 
 A workspace's `project.env` says `KIND=academy`; this app owns that kind (`kind academy` in
 `app.conf`), so the playbook commands refuse it and point here.
