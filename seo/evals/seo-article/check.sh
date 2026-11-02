@@ -10,5 +10,8 @@ if [ -s "$PDIR/content/article.md" ]; then
   node "$BRAIN_SYSTEM/apps/seo/skills/seo-content/article.mjs" check "$PDIR" 2>&1 \
     | awk '/^✓ / { sub(/^✓ /, ""); print "pass article " $0 } /^✗ / { sub(/^✗ /, ""); print "fail article " $0 }'
 fi
+# What the human was asked and nobody answered would be pasted into Webflow as text.
+n="$(grep -c 'TODO(human)' "$PDIR/content/article.md" 2>/dev/null || true)"
+[ "${n:-0}" = 0 ] && echo "pass no TODO(human) left in the article" || echo "fail no TODO(human) left in the article ($n)"
 "$BRAIN_SYSTEM/skills/brain-mem/brain-mem" check >/dev/null 2>&1 \
   && echo "pass memory is consistent after the retro (brain-mem check)" || echo "fail memory is consistent after the retro (brain-mem check)"
