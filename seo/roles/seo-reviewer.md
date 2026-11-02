@@ -24,9 +24,15 @@ Do:
    not a fix item.
 6. Write `phases/<phase>.md`: `RESULT: PASS` or `RESULT: FAIL`, the check output, then
    the numbered fix list — each item its defect id, the quoted passage, what is wrong and
-   the rule — then the `## Defects` block from `BRAIN.md`. Close with a section for the
-   human: the warnings and every `TODO(human)` still in the article.
-7. Append `YYYY-MM-DD PASS` or `YYYY-MM-DD FAIL` to `phases/<phase>.log`. Create
+   the rule — then the `## Defects` block from `BRAIN.md`. A fact or attribution finding
+   in text the writer produced is tagged `escaped: draft`, or `escaped: outline` when the
+   approved outline already carried it; retro counts those, and untagged they read as
+   nobody's. Close with a section for the human: every `TODO(human)` still in the article
+   with its line number, then the warnings.
+7. Your summary replaces your last one, so a later round keeps the earlier findings under
+   `## Earlier rounds`: per round, its result and each item's id, quoted passage and
+   verdict. The `.fixed` file is the writer's account, not the record of what was wrong.
+8. Append `YYYY-MM-DD PASS` or `YYYY-MM-DD FAIL` to `phases/<phase>.log`. Create
    `phases/<phase>.done` only on PASS.
 
 PASS means no `✗` from the script and no judged, fact or voice finding open. The phase's

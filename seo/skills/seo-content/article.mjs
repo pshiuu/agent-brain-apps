@@ -253,8 +253,12 @@ export async function check (dir, { file = 'content/article.md', online = true }
   const unsourced = blocks.filter((b, i) => b.type !== 'heading' && b.type !== 'image' && STAT.test(plain(blockText(b))) && !sourced(b, i))
   add('GEO', 'stat-sources', !unsourced.length,
     unsourced.length ? `statistics with no source link in the same paragraph: ${unsourced.map(b => `"${plain(blockText(b)).slice(0, 70)}…"`).join(' · ')}` : 'every statistic has a source link beside it')
-  const todo = (text.match(/TODO\(human\)/g) || []).length
-  add('GEO', 'open-questions', todo ? 'warn' : true, todo ? `${todo} TODO(human) question(s) left for the final gate` : 'no TODO(human) left')
+  // A TODO is a legitimate handover to the human, so it stays a warning — but the Article
+  // tab pastes it into Webflow as visible text, so name the lines it sits on.
+  const todoLines = text.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /TODO\(human\)/.test(l)).map(([n]) => n)
+  add('GEO', 'open-questions', todoLines.length ? 'warn' : true, todoLines.length
+    ? `${todoLines.length} TODO(human) question(s) for the final gate, on line ${todoLines.join(', ')} — pasted as visible text while they are there`
+    : 'no TODO(human) left')
   const date = /^\d{4}-\d{2}-\d{2}$/.test(f.updated || '') && !isNaN(Date.parse(f.updated))
   add('GEO', 'author-date', !!f.author && date, `author: ${f.author || 'missing'} · updated: ${f.updated || 'missing'}${f.updated && !date ? ' (want YYYY-MM-DD)' : ''}`)
 

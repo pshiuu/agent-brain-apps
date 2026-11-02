@@ -54,6 +54,11 @@ outline as approved at `outline-gate` is the structure.
 The human reads the article in the cockpit's Article tab and either sends it back with
 comments or pastes it into Webflow and approves. Approved means it is in Webflow.
 
+Before the paste, `grep -n 'TODO(human)' content/article.md` must print nothing — the
+Article tab pastes those lines as visible text. The editor's summary lists them with
+their line numbers; each one is either answered by `brain reject final-gate "<the
+answer>"`, which `seo-writer` writes in, or cut on the same round.
+
 ## retro
 Look hardest at these joints:
 

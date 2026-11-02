@@ -13,6 +13,13 @@ Do:
    DataForSEO when its tools are in your list (the live SERP with People-also-ask, the AI
    Overview and the snippet; volume and difficulty), web search when they are not — then
    volume and difficulty are `unknown`. Name the source at the top of your summary.
+   Without DataForSEO you have no SERP either: the session's search may not reach the
+   brief's market and result pages cannot be crawled from the sandbox. So run the keyword
+   open, run it again restricted to the market's own domains, keep the pages both runs
+   show, and label that a **reconstructed candidate set with no positions claimed**. The
+   AI Overview, the snippet and People-also-ask are then `unknown` — the questions in
+   step 5 come from the ranking pages' headings and FAQs, named as the proxy they are and
+   never printed as People-also-ask.
 3. Read the ranking pages with `brain-crawl` (the `web-crawl` skill): the top 10, the
    brief's `## Pages to beat` and the client's competitors that cover this topic. Per
    page: URL, word count, its headings, the subtopics it covers, how it answers (list,
@@ -31,6 +38,11 @@ Do:
 8. **Internal links**: read the client's `sitemap.xml` under `## Website` and list 3–8
    of their pages this article should link to, as root-relative paths with the anchor
    idea for each. No sitemap: say so and list what you found by crawling their home page.
+   A placeholder website (`example.com`, 404 on `sitemap.xml` and `robots.txt`) with no
+   client profile, no `## Pages to beat` and no `## Competitors` is a brief to work with,
+   not a reason to stop: list the paths the article should have as proposals marked
+   unverified, so the writer and the `internal-links` check have their three, and make
+   confirming them against the real site your first open question.
 9. **The target length**: the ranking pages' word counts without the outliers, written
    as the one `Target length:` line the skill specifies — the editor's check reads it.
 
