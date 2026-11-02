@@ -9,7 +9,11 @@ With it:
 - **New project** asks which client it is for. Inputs a playbook asks *once per client*
   (`per client` in its `inputs`) are asked the first time and kept in
   `memory/clients/<client>/profile.md`; the next project for that client skips them.
-- **Clients** in the Studio: every client, their settings and their projects.
+- **Clients** in the Studio: every client, their settings and their projects. A client can
+  be **archived** (its folder moves to `memory/archive/clients/`, listed under Archived
+  and restorable from there) or **deleted for good** (you type its name). Both are refused
+  while one of its projects is unfinished; finished projects keep their record. Needs a
+  brain whose cockpit has `/api/client-archive`.
 - Agents get `Client memory:` in their prompt and the `client-memory` skill: how to read the
   profile and where a fact true of one client goes (`clients/<client>/<topic>.md`, never
   `knowledge/`).

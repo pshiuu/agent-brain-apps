@@ -27,7 +27,26 @@ export default function clients (k) {
     return frame([['Clients', '', 'users-three']], [add],
       head('Clients', 'What every project for a client reuses: what they handed over once, like their website, their voice and their brand documents.'),
       card('All clients', '', null, table([['#', 'idx'], ['Client', ''], ['Projects', ''], ['Waiting for you', ''], ['Latest', 'hide-sm']], rows,
-        'No clients yet. Add one here, or name one when you start a project.')))
+        'No clients yet. Add one here, or name one when you start a project.')),
+      archivedCard())
+  }
+
+  /* Archived clients: memory/archive/clients/<name>/, back with Restore or gone with Delete.
+     The same client archived twice is listed twice; the newer folder name carries its date. */
+  function archivedCard () {
+    const arch = S().archivedClients || []
+    if (!arch.length) return null
+    const rows = arch.map(a => {
+      const r = $('tr'), msg = $('span', 'tag'), acts = $('div', 'bar')
+      const restore = btn('quiet', 'arrow-counter-clockwise', 'Restore')
+      restore.onclick = () => act(restore, msg, () => api('/api/client-restore', { method: 'POST', body: { archived: a.name } }),
+        () => { toast(`Restored ${clientName(a.slug)}`); location.hash = `#/client/${encodeURIComponent(a.slug)}` })
+      acts.append(restore, forGood(a.slug, { archived: a.name }, msg))
+      r.append(td('', clientName(a.slug)), td('', acts, msg))
+      return r
+    })
+    return card('Archived', 'Out of the way and out of every new project. Restore one to use it again.', null,
+      table([['Client', ''], ['', '']], rows, ''))
   }
 
   /* One client's settings: every client input any playbook asks for, merged by name, and
@@ -39,6 +58,7 @@ export default function clients (k) {
     const save = btn('primary', 'check', 'Save'), msg = $('div', 'tag')
     const summary = card(known ? 'Save changes' : 'New client', known ? 'Changes apply to the next project and every step after it.' : 'Save to keep these for every project.', null, pad(save, msg))
     summary.classList.add('side-card'); side.append(summary)
+    if (known) side.append(removeCard(slug))
     const pbs = S().playbooks.filter(p => p.inputs.some(i => i.per === 'client'))
     let f = null; const owner = {}
     Promise.all(pbs.map(p => api(`/api/client-inputs?client=${encodeURIComponent(slug)}&playbook=${encodeURIComponent(p.name)}`).then(r => [p.name, r]))).then(all => {
@@ -68,6 +88,40 @@ export default function clients (k) {
     if (ps.length) main.append(card('Projects', `${ps.length} for ${clientName(slug)}.`, null, projectTable(ps, { client: false })))
     form.append(main, side)
     return frame([['Clients', '#/clients', 'users-three'], [clientName(slug)]], [newButton()], head(clientName(slug)), form)
+  }
+
+  /* Archive moves the client's folder to memory/archive/clients/; Delete removes it for good
+     and asks for the client's name typed. The cockpit refuses both while one of the
+     client's projects is unfinished, and says which. */
+  function removeCard (slug) {
+    const msg = $('div', 'tag'), archive = btn('', 'archive', 'Archive client')
+    const gone = () => { location.hash = '#/clients' }
+    archive.onclick = () => act(archive, msg, () => api('/api/client-archive', { method: 'POST', body: { client: slug } }),
+      r => { toast(`Archived. Kept in ${r.path}`); gone() })
+    const c = card('Archive or delete', 'Archiving keeps its profile, pages and documents in the memory archive, to restore any time. Deleting removes them for good. Finished projects keep their record either way.', null,
+      pad(archive, forGood(slug, { client: slug }, msg, gone), msg))
+    c.classList.add('side-card')
+    return c
+  }
+
+  /* Delete for good: the first click asks for the name, which the cockpit checks again. */
+  function forGood (slug, body, msg, after = () => {}) {
+    const box = $('div'), del = btn('quiet', 'trash', 'Delete for good')
+    del.onclick = () => {
+      const row = $('div', 'add'), input = $('input'), go = btn('', 'trash', 'Delete')
+      input.type = 'text'; input.placeholder = `type ${slug}`; input.setAttribute('aria-label', `type ${slug} to delete it for good`)
+      go.onclick = () => act(go, msg, () => api('/api/client', { method: 'DELETE', body: { ...body, confirm: input.value.trim() } }),
+        () => { toast(`Deleted ${clientName(slug)}`); after() })
+      input.onkeydown = e => { if (e.key === 'Enter') go.click() }
+      box.replaceChildren(row); row.append(input, go); input.focus()
+    }
+    box.append(del)
+    return box
+  }
+
+  async function act (b, msg, call, done) {
+    b.disabled = true; msg.className = 'tag'; msg.textContent = ''
+    try { const r = await call(); done(r); await k.refresh(); k.render() } catch (e) { msg.className = 'tag err'; msg.textContent = e.message; b.disabled = false }
   }
 
   k.route('clients', () => clientsView(), () => 'clients')
