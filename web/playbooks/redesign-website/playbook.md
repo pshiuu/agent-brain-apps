@@ -53,8 +53,9 @@ What every agent on this path should know before any phase runs:
   are never committed. The one repository is the
   site's own folder, `site/`, which `scaffold` creates — that is what gets pushed, so
   it holds the PayloadCMS project and nothing else. Phases before `scaffold` commit
-  nothing. From `scaffold` on, commit inside `site/` in small commits on branch
-  `brain/<phase>`. Never push to main, never commit secrets. `$BRAIN_SYSTEM` is
+  nothing. From `scaffold` on, commit inside `site/` in small commits on the project's
+  branch, named and written the way the project's git conventions say (BRAIN.md, Rules).
+  Never push, never commit secrets. `$BRAIN_SYSTEM` is
   read-only — suggestions for it go under `## Open` in `proposals.md`.
 
 ## intake
