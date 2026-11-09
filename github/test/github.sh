@@ -61,7 +61,7 @@ is "$(git -C "$T/origin.git" log -1 --skip=2 --format=%s feature/thing)" "feat(t
 
 section "status: what the Studio shows, refreshed by the watcher"
 jq_() { node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(String(eval("j."+process.argv[1])))' "$1"; }
-gh() { echo '{"number":7,"url":"https://github.com/o/r/pull/7","state":"MERGED","isDraft":false,"mergedAt":"2026-11-09T15:00:00Z","baseRefName":"main"}'; }
+gh() { case " $* " in *" --head feature/thing "*) echo "{\"number\":7,\"url\":\"https://github.com/o/r/pull/7\",\"state\":\"MERGED\",\"isDraft\":false,\"mergedAt\":\"2026-11-09T15:00:00Z\",\"baseRefName\":\"main\",\"headRefOid\":\"$(git -C "$T/origin.git" rev-parse feature/thing)\"}" ;; esac; }
 S="$(github_status "$MEM/projects/p1")"
 is "$(jq_ branch <<<"$S")" feature/thing "the branch"
 is "$(jq_ commits <<<"$S")" 3 "its commits beyond the base"
@@ -70,6 +70,11 @@ is "$(jq_ unpushed <<<"$S")" 0 "with nothing left to push"
 is "$(jq_ pr.state <<<"$S")" MERGED "and the pull request gh reports"
 git -C "$T/work" commit -q --allow-empty -m "feat(thing): more"
 is "$(jq_ unpushed <<<"$(github_status "$MEM/projects/p1")")" 1 "a new commit is not pushed yet"
+git -C "$T/work" update-ref -d refs/remotes/origin/feature/thing
+S="$(github_status "$MEM/projects/p1")"
+is "$(jq_ pr.state <<<"$S")" MERGED "merged, its branch deleted on GitHub and pruned here: still merged"
+is "$(jq_ pushed <<<"$S")" true "and pushed"
+is "$(jq_ unpushed <<<"$S")" 1 "with only the commit made after the pull request not pushed"
 git -C "$T/work" switch -q -c fix/local
 S="$(github_status "$MEM/projects/p1")"
 is "$(jq_ pushed <<<"$S")" false "a branch never pushed"
@@ -112,6 +117,20 @@ is "$(git -C "$T/w3" log -1 --format=%s)" "agent work" "with its commits"
 git -C "$T/w3" switch -q -c feature/by-hand dev
 has "$(github_project_check legacy 2>&1)" "working on 'feature/by-hand'" "another branch of its own is left alone, and said"
 is "$(branch3)" feature/by-hand "and not switched"
+
+section "tasks sharing one checkout: each shows its own branch"
+git -C "$T/w3" switch -q fix/login-crash; git -C "$T/w3" commit -q --allow-empty -m "fix the crash"
+git -C "$T/w3" switch -q feature/invoice-export; echo wip > "$T/w3/wip.txt"
+S="$(github_status "$MEM/projects/login-crash")"
+is "$(jq_ branch <<<"$S")" fix/login-crash "a task not checked out still shows its own branch"
+is "$(jq_ commits <<<"$S")" 1 "and its own commits"
+is "$(jq_ uncommitted <<<"$S")" 0 "not the files changed on another task's branch"
+is "$(jq_ uncommitted <<<"$(github_status "$MEM/projects/invoice-export")")" 1 "which the checked-out task shows"
+echo "delivery push" >> "$SYS/config/github.conf"
+has "$( (github_publish login-crash) 2>&1)" "not this task's 'fix/login-crash'" "publish never pushes another task's branch"
+rm "$T/w3/wip.txt"
+github_project_check login-crash >/dev/null
+is "$(branch3)" fix/login-crash "a phase on another task's branch goes to its own"
 mk research frappe-investigate "$T/w3"
 is "$(github_task_branch "$MEM/projects/research")" chore/research "an investigation is a chore"
 echo "TOPIC=Deesa-Partner-Tax" >> "$MEM/projects/research/project.env"

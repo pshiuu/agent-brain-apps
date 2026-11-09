@@ -50,7 +50,12 @@ its project.env (`TOPIC=deesa-partner-tax` → `feature/deesa-partner-tax`).
 most once a minute each: the branch, its commits beyond the base, whether it is pushed (and
 what is not yet), and its pull request with its state, open, draft, merged or closed. It is
 written to `memory/projects/<project>/github.json`, so any app's Studio page can show it:
-the frappe app has a Git card on each project and a Git column in its overview. Read from
+the frappe app has a Git card on each project and a Git column in its overview.
+It is the task's own branch, the one its phases ran on (kept in `github.branch`), not
+whatever the checkout is on: several tasks can share one repo, and switching to another
+task never changes what a finished one shows. `publish` only ever pushes that branch, and a
+phase that finds the checkout on another task's branch goes to its own. A merged pull request
+still shows as merged after GitHub deletes its branch and a fetch prunes it here. Read from
 this Mac's git refs and `gh`; nothing is fetched on a tick.
 
 ## Settings

@@ -31,6 +31,10 @@ github_pdir() { # [project] -> its memory folder
   echo "$MEM/projects/$p"
 }
 
+github_dir() { # project-memory-folder -> its PROJECT_DIR
+  local d; d="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$1/project.env" 2>/dev/null | tr -d '"')"; echo "${d/#\~/$HOME}"
+}
+
 github_conventions() { # [project] -> "key value" lines (skills/git-workflow/conventions.sh)
   local pdir; pdir="$(github_pdir "${1:-}")" || exit 1
   BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir"
@@ -76,7 +80,7 @@ github_publish() { # [project]
   base="$(github_get base)"; protected="$(github_get protected)"; delivery="$(github_get delivery)"
   draft="$(github_get draft)"; reviewers="$(github_get reviewers)"; commits="$(github_get commits)"
   [ "$delivery" != local ] || die "delivery is local for $(basename "$pdir"): its commits stay on this machine. Change it in Admin → Apps → GitHub, or in the brief's ## Git"
-  dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" | tr -d '"')"; dir="${dir/#\~/$HOME}"
+  dir="$(github_dir "$pdir")"
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || die "$dir is not a git repository"
   remote="$(github_remote "$dir")" || die "$dir has no remote to push to — or several, and none called origin. Name the one to publish to origin: git -C $dir remote rename <name> origin"
   repo="$(github_repo "$dir" "$remote")"
@@ -86,8 +90,12 @@ github_publish() { # [project]
   want="$(github_task_branch "$pdir")"
   if [[ "$branch" == brain/* ]] && [ -n "$want" ] && ! git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then
     git -C "$dir" branch -m "$branch" "$want" || die "could not rename '$branch' to '$want'"
-    info "'$branch' is now '$want', the task's branch"; branch="$want"
+    info "'$branch' is now '$want', the task's branch"; branch="$want"; echo "$want" > "$pdir/github.branch"
   fi
+  # The checkout may be on another task's branch: only this task's own is ever pushed.
+  want="$(cat "$pdir/github.branch" 2>/dev/null || true)"
+  if [ -n "$want" ] && [ "$branch" != "$want" ]; then die "$dir is on '$branch', not this task's '$want': nothing was pushed. Switch to it first: git -C $dir switch $want"; fi
+  [ -n "$want" ] || ! github_claimed "$pdir" "$dir" "$branch" || die "$dir is on '$branch', another task's branch: nothing was pushed"
   case ",$protected,$base," in *",$branch,"*) die "$dir is on '$branch', which nobody commits to directly. The work belongs on its own branch: nothing was pushed" ;; esac
   [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir has uncommitted changes: commit or stash them first"
   github_hook "$dir" "$pdir"
@@ -126,33 +134,54 @@ github_publish() { # [project]
 # ---------- status for the Studio -------------------------------------------------
 github_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 
-github_status() { # project memory folder -> its git state as one JSON object
-  local pdir="$1" dir conv base protected branch repo head ahead dirty pushed unpushed pr=null now
+github_status() { # project memory folder -> the git state of ITS branch, as one JSON object
+  local pdir="$1" dir conv base protected branch cur ref repo head ahead dirty=0 pushed unpushed pr=null now
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" 2>/dev/null | tr -d '"')"; dir="${dir/#\~/$HOME}"
+  dir="$(github_dir "$pdir")"
   if [ -z "$dir" ] || ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
     printf '{"checked_at":"%s","git":false}\n' "$now"; return 0
   fi
   conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
   base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"; protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
   local delivery; delivery="$(printf '%s\n' "$conv" | awk '$1 == "delivery" { print $2 }')"
-  branch="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
-  head="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || true)"
   local remote; remote="$(github_remote "$dir" || echo origin)"
   repo="$(github_repo "$dir" "$remote")"
-  dirty="$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ' || true)"
-  # Measured against the remote-tracking refs as this Mac last saw them: no fetch on a tick.
-  ahead="$(git -C "$dir" rev-list --count "$remote/$base..HEAD" 2>/dev/null || git -C "$dir" rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
-  pushed=false; unpushed="$ahead"
-  if [ -n "$branch" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
-    pushed=true; unpushed="$(git -C "$dir" rev-list --count "$remote/$branch..HEAD" 2>/dev/null || echo 0)"
+  cur="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
+  # This task's branch, not whatever the shared checkout is on now: the one its phases ran
+  # on, else its task branch when that exists, else (a task from before either) the checkout's
+  # own unless another task owns it.
+  branch="$(cat "$pdir/github.branch" 2>/dev/null || true)"
+  if [ -z "$branch" ]; then
+    branch="$(github_task_branch "$pdir")"
+    if ! git -C "$dir" rev-parse -q --verify "refs/heads/$branch" >/dev/null 2>&1 \
+      && ! git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1 \
+      && [ -n "$cur" ] && ! github_claimed "$pdir" "$dir" "$cur"; then branch="$cur"; fi
   fi
-  if [ "$pushed" = true ] && [ -n "$repo" ] && command -v gh >/dev/null 2>&1; then
-    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --repo "$repo" --head "$branch" --state all --limit 1 \
-      --json number,url,state,isDraft,mergedAt,baseRefName -q '.[0] // empty' 2>/dev/null || true)"
-    [ -n "$pr" ] || pr=null
+  ref="refs/heads/$branch"
+  git -C "$dir" rev-parse -q --verify "$ref" >/dev/null 2>&1 || ref="refs/remotes/$remote/$branch"
+  head="$(git -C "$dir" rev-parse -q --short --verify "$ref" 2>/dev/null || true)"
+  [ "$cur" != "$branch" ] || dirty="$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ' || true)"
+  # Measured against the remote-tracking refs as this Mac last saw them: no fetch on a tick.
+  ahead=0; [ -z "$head" ] || ahead="$(git -C "$dir" rev-list --count "$remote/$base..$ref" 2>/dev/null || git -C "$dir" rev-list --count "$base..$ref" 2>/dev/null || echo 0)"
+  pushed=false; unpushed="$ahead"
+  if git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    pushed=true; unpushed="$(git -C "$dir" rev-list --count "$remote/$branch..$ref" 2>/dev/null || echo 0)"
   fi
   local own=true; case ",$protected,$base," in *",$branch,"*) own=false ;; esac
+  # Asked even with no $remote/$branch here: GitHub deletes a merged branch and a pruning
+  # fetch drops its ref, but the task's pull request is still there, merged.
+  if [ "$own" = true ] && [ -n "$branch" ] && [ -n "$repo" ] && command -v gh >/dev/null 2>&1; then
+    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --repo "$repo" --head "$branch" --state all --limit 1 \
+      --json number,url,state,isDraft,mergedAt,baseRefName,headRefOid -q '.[0] // empty' 2>/dev/null || true)"
+    [ -n "$pr" ] || pr=null
+  fi
+  if [ "$pr" != null ] && [ "$pushed" = false ]; then
+    # Its branch is gone from GitHub: pushed it was, up to the pull request's last commit.
+    local oid; oid="$(printf '%s' "$pr" | sed -nE 's/.*"headRefOid": *"([0-9a-f]+)".*/\1/p')"
+    pushed=true; unpushed=0
+    [ -z "$head" ] || [ -z "$oid" ] || ! git -C "$dir" cat-file -e "$oid^{commit}" 2>/dev/null \
+      || unpushed="$(git -C "$dir" rev-list --count "$oid..$ref" 2>/dev/null || echo 0)"
+  fi
   printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr":%s}\n' \
     "$now" "$repo" "$branch" "$base" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "$pr"
 }
@@ -206,16 +235,38 @@ github_task_branch() { # project-memory-folder -> the branch its work belongs on
     '$1 == "branch" { b = $2; gsub(/\{type\}/, t, b); gsub(/\{project\}/, n, b); gsub(/\{topic\}/, n, b); print b }'
 }
 
+# Several tasks can share one checkout, so what is checked out now may be another task's
+# branch. The branch each task's phases ran on is kept in github.branch beside github.json;
+# a task from before that file is known by its task branch's name.
+github_branch_of() { # project-memory-folder -> its branch: the one its phases ran on, else its task branch's name
+  local b; b="$(cat "$1/github.branch" 2>/dev/null || true)"
+  [ -n "$b" ] && echo "$b" || github_task_branch "$1"
+}
+github_claimed() { # project-memory-folder dir branch -> true when another task in that checkout owns the branch
+  local f p
+  for f in "$MEM"/projects/*/project.env; do
+    p="${f%/project.env}"; [ "$p" != "$1" ] || continue
+    [ "$(github_dir "$p")" = "$2" ] && [ "$(github_branch_of "$p")" = "$3" ] && return 0
+  done
+  return 1
+}
+
 github_project_check() { # project — called before each phase of a project linked to github
-  local pdir="$MEM/projects/$1" dir conv base protected want cur start
-  dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" | tr -d '"')"; dir="${dir/#\~/$HOME}"
+  local pdir="$MEM/projects/$1" b
+  github_onto_branch "$pdir" || return 1
+  b="$(git -C "$(github_dir "$pdir")" branch --show-current 2>/dev/null || true)"
+  [ -z "$b" ] || echo "$b" > "$pdir/github.branch"
+}
+github_onto_branch() { # project-memory-folder
+  local pdir="$1" dir conv base protected want cur start
+  dir="$(github_dir "$pdir")"
   # No repository yet: the phase that writes the code makes it, and the next phase gets a branch.
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
   conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
   base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"
   protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
   github_hook "$dir" "$pdir"
-  want="$(github_task_branch "$pdir")"
+  want="$(github_branch_of "$pdir")"
   git check-ref-format --branch "$want" >/dev/null 2>&1 || { info "github: '$want' is not a branch name — check the branch setting"; return 1; }
   cur="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
   [ "$cur" != "$want" ] || return 0
@@ -225,7 +276,10 @@ github_project_check() { # project — called before each phase of a project lin
   fi
   case ",$protected,$base,," in
     *",$cur,"*) ;;
-    *) info "github: working on '$cur', not '$want' — switch yourself if that is not the task's"; return 0 ;;
+    *) if github_claimed "$pdir" "$dir" "$cur"; then
+         [ -z "$(git -C "$dir" status --porcelain 2>/dev/null || true)" ] \
+           || { info "github: '$cur' is another task's branch and has uncommitted changes — commit or stash them first"; return 1; }
+       else info "github: working on '$cur', not '$want' — switch yourself if that is not the task's"; return 0; fi ;;
   esac
   if git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then
     git -C "$dir" switch -q "$want" || { info "github: could not switch to '$want' — commit or stash what is in the way"; return 1; }
