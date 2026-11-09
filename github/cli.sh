@@ -5,6 +5,11 @@
 #   brain github conventions [project]   the git conventions that project's agents follow
 #   brain github publish [project]       push the project's branch and, with delivery pr,
 #                                        open its pull request (or show the open one)
+#   brain github status [project]        where its work is: branch, commits, pushed, pull request
+#
+# Each `brain watch` tick (github_watch) refreshes that status for one project, at most once
+# a minute each, into memory/projects/<p>/github.json — so any app's Studio page can show
+# whether a task was committed, pushed, opened as a pull request and merged.
 #
 # Pushing happens here, with the host's own git and gh login: a sandbox never holds a
 # GitHub credential. Before anything leaves the machine, publish checks the branch and the
@@ -14,7 +19,8 @@ cmd_github() {
   case "${1:-}" in
     conventions) shift; github_conventions "$@" ;;
     publish)     shift; github_publish "$@" ;;
-    *) die "usage: brain github conventions|publish [project]" ;;
+    status)      shift; local d; d="$(github_pdir "${1:-}")" || exit 1; github_status "$d" ;;
+    *) die "usage: brain github conventions|publish|status [project]" ;;
   esac
 }
 
@@ -63,4 +69,51 @@ $bad"
   [ "$draft" = on ] && args+=(--draft)
   [ "$reviewers" = - ] || args+=(--reviewer "$reviewers")
   (cd "$dir" && gh "${args[@]}") || die "gh could not open the pull request"
+}
+
+# ---------- status for the Studio -------------------------------------------------
+github_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
+
+github_status() { # project memory folder -> its git state as one JSON object
+  local pdir="$1" dir conv base protected branch repo head ahead dirty pushed unpushed pr=null now
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" 2>/dev/null | tr -d '"')"; dir="${dir/#\~/$HOME}"
+  if [ -z "$dir" ] || ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+    printf '{"checked_at":"%s","git":false}\n' "$now"; return 0
+  fi
+  conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
+  base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"; protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
+  branch="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
+  head="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || true)"
+  repo="$(git -C "$dir" config --get remote.origin.url 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true)"
+  dirty="$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ' || true)"
+  # Measured against the remote-tracking refs as this Mac last saw them: no fetch on a tick.
+  ahead="$(git -C "$dir" rev-list --count "origin/$base..HEAD" 2>/dev/null || git -C "$dir" rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
+  pushed=false; unpushed="$ahead"
+  if [ -n "$branch" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null 2>&1; then
+    pushed=true; unpushed="$(git -C "$dir" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)"
+  fi
+  if [ "$pushed" = true ] && command -v gh >/dev/null 2>&1; then
+    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --head "$branch" --state all --limit 1 \
+      --json number,url,state,isDraft,mergedAt,baseRefName -q '.[0] // empty' 2>/dev/null || true)"
+    [ -n "$pr" ] || pr=null
+  fi
+  local own=true; case ",$protected,$base," in *",$branch,"*) own=false ;; esac
+  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr":%s}\n' \
+    "$now" "$repo" "$branch" "$base" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "$pr"
+}
+
+# One project per tick, the one checked longest ago, and none more than once a minute:
+# gh asks GitHub, and the watcher's tick must stay short.
+github_watch() {
+  local f pdir best="" oldest="" m now; now="$(date +%s)"
+  for f in "$MEM"/projects/*/project.env; do
+    [ -f "$f" ] || continue
+    pdir="${f%/project.env}"; m="$(github_mtime "$pdir/github.json")"
+    [ $((now - m)) -ge 60 ] || continue
+    if [ -z "$oldest" ] || [ "$m" -lt "$oldest" ]; then oldest="$m"; best="$pdir"; fi
+  done
+  [ -n "$best" ] || return 0
+  github_status "$best" > "$best/github.json.tmp" 2>/dev/null && mv "$best/github.json.tmp" "$best/github.json" || rm -f "$best/github.json.tmp"
+  return 0
 }

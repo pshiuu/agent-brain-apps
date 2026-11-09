@@ -21,6 +21,15 @@ into every role.
   `publish` refuses a protected branch, uncommitted changes, a branch with nothing beyond
   its base, and (with Conventional Commits) any commit that is not one. It never merges.
 
+## Where the work is
+
+`brain github status [project]` says what `brain watch` keeps current for every project, at
+most once a minute each: the branch, its commits beyond the base, whether it is pushed (and
+what is not yet), and its pull request with its state, open, draft, merged or closed. It is
+written to `memory/projects/<project>/github.json`, so any app's Studio page can show it:
+the frappe app has a Git card on each project and a Git column in its overview. Read from
+this Mac's git refs and `gh`; nothing is fetched on a tick.
+
 ## Settings
 
 Admin → Apps → GitHub writes them to `system/config/github.conf`, for every project:

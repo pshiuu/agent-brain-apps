@@ -50,4 +50,29 @@ no "uncommitted changes: refused" github_publish p1
 rm "$T/work/loose"
 yes "a clean branch of conventional commits is pushed" github_publish p1
 is "$(git -C "$T/origin.git" log -1 --format=%s feature/thing)" "feat(thing): add the thing" "and is on origin"
+
+section "status: what the Studio shows, refreshed by the watcher"
+jq_() { node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(String(eval("j."+process.argv[1])))' "$1"; }
+gh() { echo '{"number":7,"url":"https://github.com/o/r/pull/7","state":"MERGED","isDraft":false,"mergedAt":"2026-11-09T15:00:00Z","baseRefName":"main"}'; }
+S="$(github_status "$MEM/projects/p1")"
+is "$(jq_ branch <<<"$S")" feature/thing "the branch"
+is "$(jq_ commits <<<"$S")" 1 "its commits beyond the base"
+is "$(jq_ pushed <<<"$S")" true "pushed"
+is "$(jq_ unpushed <<<"$S")" 0 "with nothing left to push"
+is "$(jq_ pr.state <<<"$S")" MERGED "and the pull request gh reports"
+git -C "$T/work" commit -q --allow-empty -m "feat(thing): more"
+is "$(jq_ unpushed <<<"$(github_status "$MEM/projects/p1")")" 1 "a new commit is not pushed yet"
+git -C "$T/work" switch -q -c fix/local
+S="$(github_status "$MEM/projects/p1")"
+is "$(jq_ pushed <<<"$S")" false "a branch never pushed"
+is "$(jq_ pr <<<"$S")" null "has no pull request to ask about"
+git -C "$T/work" switch -q main
+is "$(jq_ own_branch <<<"$(github_status "$MEM/projects/p1")")" false "work on a protected branch is flagged"
+mkdir -p "$MEM/projects/p2"; echo "PROJECT_DIR=$T/nowhere" > "$MEM/projects/p2/project.env"
+is "$(jq_ git <<<"$(github_status "$MEM/projects/p2")")" false "a project without a repo says so"
+rm -f "$MEM/projects"/*/github.json
+github_watch; github_watch
+yes "the watcher writes one project per tick" test -f "$MEM/projects/p1/github.json" -a -f "$MEM/projects/p2/github.json"
+before="$(github_mtime "$MEM/projects/p1/github.json")"; sleep 1; github_watch
+is "$(github_mtime "$MEM/projects/p1/github.json")" "$before" "and none again within a minute"
 finish
