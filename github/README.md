@@ -31,6 +31,19 @@ is renamed to it with its commits, and a branch you made by hand is left alone. 
 project with `INTEGRATIONS=github` in its `project.env`; a playbook links all of its
 projects with the same line in its `playbook.env` (the frappe playbooks do).
 
+## Commits that always publish
+
+A linked project's repo gets a `commit-msg` hook (in `.git/hooks`, never over a hook of its
+own or a team's `core.hooksPath`): a commit whose subject is over 72 characters, or not a
+Conventional Commit when that is the style, is refused when it is made, with the reason,
+so the agent writes it again. Commits that got past it anyway (made before the hook, or
+with `--no-verify`) are put right by `publish` before it pushes: the subject shortened at a
+word with the rest in the body, `chore:` added where a type is missing. Only commits not
+pushed yet are ever rewritten.
+
+A project whose name does not say what the task is can name its branch with `TOPIC=` in
+its project.env (`TOPIC=deesa-partner-tax` → `feature/deesa-partner-tax`).
+
 ## Where the work is
 
 `brain github status [project]` says what `brain watch` keeps current for every project, at

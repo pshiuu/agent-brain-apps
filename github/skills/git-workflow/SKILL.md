@@ -40,7 +40,10 @@ GitHub settings, which win over the defaults, so the output is the whole answer:
 
 ## Commits
 
-Small commits, each one a step that builds, in the `commits` style. Never commit to a
+Small commits, each one a step that builds, in the `commits` style. A linked project's repo
+has a `commit-msg` hook that checks it: a commit it refuses was not made — write the
+message again the way its error says (the subject at most 72 characters, the rest in the
+body after a blank line). Never pass `--no-verify`. Never commit to a
 `protected` branch or to `base`, never rewrite history that was pushed, and never commit
 secrets, `.env` files, credentials, `node_modules` or build output.
 

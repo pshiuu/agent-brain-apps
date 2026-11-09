@@ -46,6 +46,28 @@ github_repo() { # dir remote -> owner/repo when that remote is on github.com, el
   git -C "$1" config --get "remote.$2.url" 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true
 }
 
+# The commit-msg hook: the project's commit style checked at every commit, in the sandbox as
+# much as here (system/ and memory/ are mounted at the same paths), so a subject that is too
+# long is refused when it is written, not found at publish. Ours is marked; a hook of the
+# repo's own is never replaced, and core.hooksPath (a team's own hooks) is left alone.
+github_hook() { # dir project-memory-folder
+  local hooks f mark="# brain github: commit-msg"
+  [ -z "$(git -C "$1" config --get core.hooksPath 2>/dev/null || true)" ] || return 0
+  hooks="$(git -C "$1" rev-parse --git-path hooks 2>/dev/null)" || return 0
+  case "$hooks" in /*) ;; *) hooks="$1/$hooks" ;; esac
+  f="$hooks/commit-msg"
+  [ ! -f "$f" ] || grep -qF "$mark" "$f" || return 0
+  mkdir -p "$hooks"
+  printf '#!/bin/sh
+%s — the project'"'"'s commit style (apps/github/skills/git-workflow/subject.sh).
+# Delete this file to turn it off; the next phase puts it back while the project is linked.
+s=%q
+[ -f "$s" ] || exit 0
+exec bash "$s" check "$1" %q
+' \
+    "$mark" "$SYS/apps/github/skills/git-workflow/subject.sh" "$2" > "$f.tmp" && chmod +x "$f.tmp" && mv "$f.tmp" "$f"
+}
+
 github_publish() { # [project]
   local pdir dir conv base protected delivery draft reviewers commits branch bad r remote repo want
   pdir="$(github_pdir "${1:-}")" || exit 1
@@ -68,14 +90,25 @@ github_publish() { # [project]
   fi
   case ",$protected,$base," in *",$branch,"*) die "$dir is on '$branch', which nobody commits to directly. The work belongs on its own branch: nothing was pushed" ;; esac
   [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir has uncommitted changes: commit or stash them first"
-  git -C "$dir" fetch -q "$remote" "$base" || die "could not fetch $remote/$base from $dir — is there a '$base' branch on $remote? (the GitHub base setting)"
-  [ "$(git -C "$dir" rev-list --count "$remote/$base..HEAD")" -gt 0 ] || die "'$branch' has no commits beyond $remote/$base"
-  if [ "$commits" = conventional ]; then
-    bad="$(git -C "$dir" log --no-merges --format=%s "$remote/$base..HEAD" | while IFS= read -r s; do
-      [ "${#s}" -le 72 ] && [[ "$s" =~ ^(feat|fix|chore|docs|refactor|test|perf|style|build|ci|revert)(\([^\)]+\))?!?:\ .+ ]] || echo "  $s"
-    done)"
-    [ -z "$bad" ] || die "these commits are not Conventional Commits of at most 72 characters — reword them before publishing:
-$bad"
+  github_hook "$dir" "$pdir"
+  git -C "$dir" fetch -q "$remote" "+refs/heads/$base:refs/remotes/$remote/$base" || die "could not fetch $remote/$base from $dir — is there a '$base' branch on $remote? (the GitHub base setting)"
+  [ "$(git -C "$dir" rev-list --count "$remote/$base..HEAD" 2>/dev/null || echo 0)" -gt 0 ] || die "'$branch' has no commits beyond $remote/$base"
+  # Commits not pushed yet that break the style (made before the hook, or past it) are put
+  # right here: subjects shortened at a word, the rest into the body, a missing type made
+  # chore:. Only those: history that is already on the remote is never rewritten.
+  local from="$remote/$base" s bad=0 sub one; one="$(mktemp)"
+  git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1 && from="$remote/$branch"
+  sub="$SYS/apps/github/skills/git-workflow/subject.sh"
+  while IFS= read -r s; do
+    printf '%s\n' "$s" > "$one"
+    BRAIN_SYSTEM="$SYS" bash "$sub" check "$one" "$pdir" 2>/dev/null || bad=$((bad + 1))
+  done < <(git -C "$dir" log --no-merges --format=%s "$from..HEAD")
+  rm -f "$one"
+  if [ "$bad" -gt 0 ]; then
+    FILTER_BRANCH_SQUELCH_WARNING=1 git -C "$dir" filter-branch -f --msg-filter "BRAIN_SYSTEM='$SYS' bash '$sub' fix '$pdir'" -- "$from..HEAD" >/dev/null 2>&1 \
+      || die "could not reword the commits that break the commit style — reword them by hand: git -C $dir rebase -i $from"
+    git -C "$dir" update-ref -d "refs/original/refs/heads/$branch" 2>/dev/null || true
+    info "reworded $bad commit subject(s) to the project's style before pushing"
   fi
   git -C "$dir" push -q -u "$remote" "HEAD:refs/heads/$branch" || die "could not push '$branch' to $remote${repo:+ ($repo)} — does your GitHub login have write access there?"
   info "pushed '$branch' to $remote${repo:+ ($repo)}"
@@ -164,7 +197,10 @@ github_type() { # playbook types -> the branch type for that kind of work, one o
 github_task_branch() { # project-memory-folder -> the branch its work belongs on
   local pdir="$1" conv name playbook
   conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
-  name="$(basename "$pdir")"
+  # TOPIC= in project.env names the branch when the project's own name would not say what the
+  # task is (a project named by an app that makes them, say); else the project's name.
+  name="$(awk -F= '$1 == "TOPIC" { print $2 }' "$pdir/project.env" | tr -d '"' | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-\n' '-')"
+  [ -n "$name" ] || name="$(basename "$pdir")"
   playbook="$(awk -F= '$1 == "PLAYBOOK" { print $2 }' "$pdir/project.env" | tr -d '"')"
   printf '%s\n' "$conv" | awk -v n="$name" -v t="$(github_type "$playbook" "$(printf '%s\n' "$conv" | awk '$1 == "types" { print $2 }')")" \
     '$1 == "branch" { b = $2; gsub(/\{type\}/, t, b); gsub(/\{project\}/, n, b); gsub(/\{topic\}/, n, b); print b }'
@@ -178,6 +214,7 @@ github_project_check() { # project — called before each phase of a project lin
   conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
   base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"
   protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
+  github_hook "$dir" "$pdir"
   want="$(github_task_branch "$pdir")"
   git check-ref-format --branch "$want" >/dev/null 2>&1 || { info "github: '$want' is not a branch name — check the branch setting"; return 1; }
   cur="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
@@ -197,7 +234,7 @@ github_project_check() { # project — called before each phase of a project lin
   start=HEAD
   if [ -z "$(git -C "$dir" status --porcelain 2>/dev/null || true)" ]; then
     local remote; remote="$(github_remote "$dir" || echo origin)"
-    git -C "$dir" fetch -q "$remote" "$base" >/dev/null 2>&1 || true
+    git -C "$dir" fetch -q "$remote" "+refs/heads/$base:refs/remotes/$remote/$base" >/dev/null 2>&1 || true
     if git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null 2>&1; then start="$remote/$base"
     elif git -C "$dir" rev-parse -q --verify "refs/heads/$base" >/dev/null 2>&1; then start="$base"; fi
   fi

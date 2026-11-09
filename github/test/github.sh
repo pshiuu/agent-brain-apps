@@ -43,21 +43,28 @@ no "on a protected branch: refused" github_publish p1
 has "$( (github_publish p1) 2>&1)" "nobody commits to directly" "and says why"
 git -C "$T/work" switch -q -c feature/thing
 no "a branch with nothing beyond its base: refused" github_publish p1
-git -C "$T/work" commit -q --allow-empty -m "Added the thing"
-has "$( (github_publish p1) 2>&1)" "Added the thing" "a commit that is not a Conventional Commit is named"
-git -C "$T/work" commit -q --amend --allow-empty -m "feat(thing): add the thing"
+yes "the first publish put the commit-msg hook in" test -x "$T/work/.git/hooks/commit-msg"
+no "so a commit outside the style is refused when it is made" git -C "$T/work" commit -q --allow-empty -m "Added the thing"
+has "$(git -C "$T/work" commit -q --allow-empty -m "feat: $(printf 'x%.0s' {1..70})" 2>&1)" "at most 72" "and says why"
+git -C "$T/work" commit -q --allow-empty -m "feat(thing): add the thing"
 touch "$T/work/loose"
 no "uncommitted changes: refused" github_publish p1
 rm "$T/work/loose"
 yes "a clean branch of conventional commits is pushed" github_publish p1
 is "$(git -C "$T/origin.git" log -1 --format=%s feature/thing)" "feat(thing): add the thing" "and is on origin"
+git -C "$T/work" commit -q --no-verify --allow-empty -m "feat: separate partner tax fields and snapshot commission invoice tax details"
+git -C "$T/work" commit -q --no-verify --allow-empty -m "Fixed the export"
+has "$( (github_publish p1) 2>&1)" "reworded 2 commit subject" "commits made past the hook are put right before the push"
+is "$(git -C "$T/origin.git" log -2 --format=%s feature/thing | tr '\n' '|')" "chore: Fixed the export|feat: separate partner tax fields and snapshot commission invoice tax|" "shortened at a word, a type added"
+is "$(git -C "$T/origin.git" log -1 --skip=1 --format=%b feature/thing | head -1)" "…details" "the rest of the subject is in the body"
+is "$(git -C "$T/origin.git" log -1 --skip=2 --format=%s feature/thing)" "feat(thing): add the thing" "and what was already pushed is untouched"
 
 section "status: what the Studio shows, refreshed by the watcher"
 jq_() { node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(String(eval("j."+process.argv[1])))' "$1"; }
 gh() { echo '{"number":7,"url":"https://github.com/o/r/pull/7","state":"MERGED","isDraft":false,"mergedAt":"2026-11-09T15:00:00Z","baseRefName":"main"}'; }
 S="$(github_status "$MEM/projects/p1")"
 is "$(jq_ branch <<<"$S")" feature/thing "the branch"
-is "$(jq_ commits <<<"$S")" 1 "its commits beyond the base"
+is "$(jq_ commits <<<"$S")" 3 "its commits beyond the base"
 is "$(jq_ pushed <<<"$S")" true "pushed"
 is "$(jq_ unpushed <<<"$S")" 0 "with nothing left to push"
 is "$(jq_ pr.state <<<"$S")" MERGED "and the pull request gh reports"
@@ -107,6 +114,8 @@ has "$(github_project_check legacy 2>&1)" "working on 'feature/by-hand'" "anothe
 is "$(branch3)" feature/by-hand "and not switched"
 mk research frappe-investigate "$T/w3"
 is "$(github_task_branch "$MEM/projects/research")" chore/research "an investigation is a chore"
+echo "TOPIC=Deesa-Partner-Tax" >> "$MEM/projects/research/project.env"
+is "$(github_task_branch "$MEM/projects/research")" chore/deesa-partner-tax "TOPIC in project.env names the branch instead"
 
 section "publish: a repo whose only remote is not origin, on a brain/<phase> branch"
 printf 'base dev\nprotected main,dev\nbranch {type}/{topic}\ncommits conventional\ndelivery push\n' > "$SYS/config/github.conf"
