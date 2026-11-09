@@ -134,6 +134,9 @@ github_publish() { # [project]
 # ---------- status for the Studio -------------------------------------------------
 github_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 
+github_field() { # json key -> its first plain value (a string, number, true/false), else nothing
+  printf '%s' "$1" | sed -nE "s/.*\"$2\": *\"?([^\",}]*).*/\\1/p" | head -1
+}
 github_status() { # project memory folder -> the git state of ITS branch, as one JSON object
   local pdir="$1" dir conv base protected branch cur ref repo head ahead dirty=0 pushed unpushed pr=null now
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -168,12 +171,25 @@ github_status() { # project memory folder -> the git state of ITS branch, as one
     pushed=true; unpushed="$(git -C "$dir" rev-list --count "$remote/$branch..$ref" 2>/dev/null || echo 0)"
   fi
   local own=true; case ",$protected,$base," in *",$branch,"*) own=false ;; esac
-  # Asked even with no $remote/$branch here: GitHub deletes a merged branch and a pruning
-  # fetch drops its ref, but the task's pull request is still there, merged.
+  # GitHub is asked as little as it can be, since every task is checked every minute. The last
+  # status (github.json) is the memory: on the same branch at the same commit, a merged or
+  # closed pull request is final and never asked again, an open one is asked every 5 minutes,
+  # and a branch never pushed has none. One that was pushed and is gone from here still is
+  # asked: GitHub deletes a merged branch and a pruning fetch drops its ref.
+  local prev at same=false was=false state
+  prev="$(cat "$pdir/github.json" 2>/dev/null || true)"
+  [ "$(github_field "$prev" branch)" = "$branch" ] && [ "$(github_field "$prev" head)" = "$head" ] && same=true
+  [ "$(github_field "$prev" branch)" = "$branch" ] && [ "$(github_field "$prev" pushed)" = true ] && was=true
+  state="$(github_field "$prev" state)"; at="$(github_field "$prev" pr_at)"; at="${at:-0}"
   if [ "$own" = true ] && [ -n "$branch" ] && [ -n "$repo" ] && command -v gh >/dev/null 2>&1; then
-    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --repo "$repo" --head "$branch" --state all --limit 1 \
-      --json number,url,state,isDraft,mergedAt,baseRefName,headRefOid -q '.[0] // empty' 2>/dev/null || true)"
-    [ -n "$pr" ] || pr=null
+    if [ "$same" = true ] && { [ "$state" = MERGED ] || [ "$state" = CLOSED ] \
+        || { [ "$state" = OPEN ] && [ $(( $(date +%s) - at )) -lt 300 ]; }; }; then
+      pr="${prev#*\"pr\":}"; pr="${pr%\}}"
+    elif [ "$pushed" = true ] || [ "$was" = true ]; then
+      pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --repo "$repo" --head "$branch" --state all --limit 1 \
+        --json number,url,state,isDraft,mergedAt,baseRefName,headRefOid -q '.[0] // empty' 2>/dev/null || true)"
+      [ -n "$pr" ] || pr=null; at="$(date +%s)"
+    fi
   fi
   if [ "$pr" != null ] && [ "$pushed" = false ]; then
     # Its branch is gone from GitHub: pushed it was, up to the pull request's last commit.
@@ -182,8 +198,8 @@ github_status() { # project memory folder -> the git state of ITS branch, as one
     [ -z "$head" ] || [ -z "$oid" ] || ! git -C "$dir" cat-file -e "$oid^{commit}" 2>/dev/null \
       || unpushed="$(git -C "$dir" rev-list --count "$oid..$ref" 2>/dev/null || echo 0)"
   fi
-  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr":%s}\n' \
-    "$now" "$repo" "$branch" "$base" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "$pr"
+  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr_at":%s,"pr":%s}\n' \
+    "$now" "$repo" "$branch" "$base" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "${at:-0}" "$pr"
 }
 
 # One project per tick, the one checked longest ago, and none more than once a minute:

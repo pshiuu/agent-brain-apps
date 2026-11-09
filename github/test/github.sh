@@ -61,24 +61,38 @@ is "$(git -C "$T/origin.git" log -1 --skip=2 --format=%s feature/thing)" "feat(t
 
 section "status: what the Studio shows, refreshed by the watcher"
 jq_() { node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(String(eval("j."+process.argv[1])))' "$1"; }
-gh() { case " $* " in *" --head feature/thing "*) echo "{\"number\":7,\"url\":\"https://github.com/o/r/pull/7\",\"state\":\"MERGED\",\"isDraft\":false,\"mergedAt\":\"2026-11-09T15:00:00Z\",\"baseRefName\":\"main\",\"headRefOid\":\"$(git -C "$T/origin.git" rev-parse feature/thing)\"}" ;; esac; }
-S="$(github_status "$MEM/projects/p1")"
+PRSTATE=OPEN; : > "$T/gh.calls"
+gh() { echo x >> "$T/gh.calls"; case " $* " in *" --head feature/thing "*) echo "{\"number\":7,\"url\":\"https://github.com/o/r/pull/7\",\"state\":\"$PRSTATE\",\"isDraft\":false,\"mergedAt\":\"2026-11-09T15:00:00Z\",\"baseRefName\":\"main\",\"headRefOid\":\"$(git -C "$T/origin.git" rev-parse feature/thing)\"}" ;; esac; }
+calls() { wc -l < "$T/gh.calls" | tr -d ' '; }
+st() { github_status "$MEM/projects/p1" > "$T/st.json"; mv "$T/st.json" "$MEM/projects/p1/github.json"; cat "$MEM/projects/p1/github.json"; }   # as the watcher does
+S="$(st)"
 is "$(jq_ branch <<<"$S")" feature/thing "the branch"
 is "$(jq_ commits <<<"$S")" 3 "its commits beyond the base"
 is "$(jq_ pushed <<<"$S")" true "pushed"
 is "$(jq_ unpushed <<<"$S")" 0 "with nothing left to push"
-is "$(jq_ pr.state <<<"$S")" MERGED "and the pull request gh reports"
+is "$(jq_ pr.state <<<"$S")" OPEN "and the pull request gh reports"
+cat "$MEM/projects/p1/github.json" >&2
+is "$(jq_ pr.state <<<"$(st)")" OPEN "an open pull request, checked again within 5 minutes"
+is "$(calls)" 1 "is not asked about again"
+sed -i.x 's/"pr_at":[0-9]*/"pr_at":0/' "$MEM/projects/p1/github.json"; PRSTATE=MERGED
+is "$(jq_ pr.state <<<"$(st)")" MERGED "after 5 minutes it is, and now it is merged"
+st >/dev/null; st >/dev/null
+is "$(calls)" 2 "merged is final: GitHub is not asked again"
 git -C "$T/work" commit -q --allow-empty -m "feat(thing): more"
-is "$(jq_ unpushed <<<"$(github_status "$MEM/projects/p1")")" 1 "a new commit is not pushed yet"
+is "$(jq_ unpushed <<<"$(st)")" 1 "a new commit is not pushed yet"
+is "$(calls)" 3 "and it is asked again, since the branch moved"
 git -C "$T/work" update-ref -d refs/remotes/origin/feature/thing
-S="$(github_status "$MEM/projects/p1")"
+S="$(st)"
 is "$(jq_ pr.state <<<"$S")" MERGED "merged, its branch deleted on GitHub and pruned here: still merged"
 is "$(jq_ pushed <<<"$S")" true "and pushed"
 is "$(jq_ unpushed <<<"$S")" 1 "with only the commit made after the pull request not pushed"
+rm "$MEM/projects/p1/github.json"
+is "$(jq_ pr <<<"$(st)")" null "with no status from before, a branch not here was never pushed as far as it knows"
 git -C "$T/work" switch -q -c fix/local
-S="$(github_status "$MEM/projects/p1")"
+S="$(st)"
 is "$(jq_ pushed <<<"$S")" false "a branch never pushed"
-is "$(jq_ pr <<<"$S")" null "has no pull request to ask about"
+is "$(jq_ pr <<<"$S")" null "has no pull request"
+is "$(calls)" 3 "and GitHub is not asked about it"
 git -C "$T/work" switch -q main
 is "$(jq_ own_branch <<<"$(github_status "$MEM/projects/p1")")" false "work on a protected branch is flagged"
 mkdir -p "$MEM/projects/p2"; echo "PROJECT_DIR=$T/nowhere" > "$MEM/projects/p2/project.env"

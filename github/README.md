@@ -57,6 +57,9 @@ task never changes what a finished one shows. `publish` only ever pushes that br
 phase that finds the checkout on another task's branch goes to its own. A merged pull request
 still shows as merged after GitHub deletes its branch and a fetch prunes it here. Read from
 this Mac's git refs and `gh`; nothing is fetched on a tick.
+GitHub is asked only about a branch that was pushed, an open pull request at most every 5
+minutes, and a merged or closed one never again unless new commits land on its branch: a
+finished task costs nothing.
 
 ## Settings
 
