@@ -34,7 +34,8 @@ section "publish: what it refuses, and the push"
 printf '# Brief\n' > "$MEM/projects/p1/brief.md"
 printf 'base main\nprotected main\ncommits conventional\ndelivery local\n' > "$SYS/config/github.conf"
 git init -q --bare "$T/origin.git"
-git init -q -b main "$T/work"; git -C "$T/work" remote add origin "$T/origin.git"
+git init -q -b main "$T/work"; git -C "$T/work" remote add origin https://github.com/o/r.git
+git -C "$T/work" config "url.$T/origin.git.insteadOf" https://github.com/o/r.git   # a GitHub URL, served from the bare repo
 git -C "$T/work" commit -q --allow-empty -m "chore: start"; git -C "$T/work" push -q origin main
 no "delivery local: nothing is pushed" github_publish p1
 sed -i.x 's/^delivery local/delivery push/' "$SYS/config/github.conf"
@@ -106,4 +107,18 @@ has "$(github_project_check legacy 2>&1)" "working on 'feature/by-hand'" "anothe
 is "$(branch3)" feature/by-hand "and not switched"
 mk research frappe-investigate "$T/w3"
 is "$(github_task_branch "$MEM/projects/research")" chore/research "an investigation is a chore"
+
+section "publish: a repo whose only remote is not origin, on a brain/<phase> branch"
+printf 'base dev\nprotected main,dev\nbranch {type}/{topic}\ncommits conventional\ndelivery push\n' > "$SYS/config/github.conf"
+git init -q --bare "$T/up.git"; git init -q -b main "$T/w4"; git -C "$T/w4" remote add upstream "$T/up.git"
+git -C "$T/w4" commit -q --allow-empty -m start; git -C "$T/w4" push -q upstream main
+git -C "$T/w4" switch -q -c dev; git -C "$T/w4" push -q upstream dev
+git -C "$T/w4" switch -q -c brain/change; git -C "$T/w4" commit -q --allow-empty -m "feat(tax): split partner tax fields"
+mk deesa-tax frappe-change "$T/w4"
+has "$( (github_publish deesa-tax) 2>&1)" "pushed 'feature/deesa-tax' to upstream" "pushed to the only remote, under the task's name"
+is "$(git -C "$T/up.git" log -1 --format=%s feature/deesa-tax)" "feat(tax): split partner tax fields" "the commits are there"
+is "$(git -C "$T/w4" branch --show-current)" feature/deesa-tax "and the checkout is on the renamed branch"
+is "$(jq_ pushed <<<"$(github_status "$MEM/projects/deesa-tax")")" true "the status reads that remote too"
+git -C "$T/w4" remote add other "$T/up.git"; git -C "$T/w4" commit -q --allow-empty -m "feat(tax): more"
+has "$( (github_publish deesa-tax) 2>&1)" "none called origin" "two remotes and no origin: it asks which, nothing is guessed"
 finish

@@ -36,8 +36,18 @@ github_conventions() { # [project] -> "key value" lines (skills/git-workflow/con
   BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir"
 }
 
+github_remote() { # dir -> the remote work goes to: origin, else the only remote there is
+  local all; all="$(git -C "$1" remote 2>/dev/null || true)"
+  if printf '%s\n' "$all" | grep -qx origin; then echo origin
+  elif [ -n "$all" ] && [ "$(printf '%s\n' "$all" | wc -l | tr -d ' ')" = 1 ]; then echo "$all"
+  else return 1; fi
+}
+github_repo() { # dir remote -> owner/repo when that remote is on github.com, else nothing
+  git -C "$1" config --get "remote.$2.url" 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true
+}
+
 github_publish() { # [project]
-  local pdir dir conv base protected delivery draft reviewers commits branch bad r
+  local pdir dir conv base protected delivery draft reviewers commits branch bad r remote repo want
   pdir="$(github_pdir "${1:-}")" || exit 1
   conv="$(github_conventions "$(basename "$pdir")")" || exit 1
   github_get() { printf '%s\n' "$conv" | awk -v k="$1" '$1 == k { print $2 }'; }
@@ -46,26 +56,35 @@ github_publish() { # [project]
   [ "$delivery" != local ] || die "delivery is local for $(basename "$pdir"): its commits stay on this machine. Change it in Admin → Apps → GitHub, or in the brief's ## Git"
   dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" | tr -d '"')"; dir="${dir/#\~/$HOME}"
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || die "$dir is not a git repository"
+  remote="$(github_remote "$dir")" || die "$dir has no remote to push to — or several, and none called origin. Name the one to publish to origin: git -C $dir remote rename <name> origin"
+  repo="$(github_repo "$dir" "$remote")"
   branch="$(git -C "$dir" branch --show-current)"
   [ -n "$branch" ] || die "$dir is not on a branch"
+  # A brain/<phase> branch from before the task branches: published under the task's name.
+  want="$(github_task_branch "$pdir")"
+  if [[ "$branch" == brain/* ]] && [ -n "$want" ] && ! git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then
+    git -C "$dir" branch -m "$branch" "$want" || die "could not rename '$branch' to '$want'"
+    info "'$branch' is now '$want', the task's branch"; branch="$want"
+  fi
   case ",$protected,$base," in *",$branch,"*) die "$dir is on '$branch', which nobody commits to directly. The work belongs on its own branch: nothing was pushed" ;; esac
   [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir has uncommitted changes: commit or stash them first"
-  git -C "$dir" fetch -q origin "$base" || die "could not fetch origin/$base from $dir"
-  [ "$(git -C "$dir" rev-list --count "origin/$base..HEAD")" -gt 0 ] || die "'$branch' has no commits beyond origin/$base"
+  git -C "$dir" fetch -q "$remote" "$base" || die "could not fetch $remote/$base from $dir — is there a '$base' branch on $remote? (the GitHub base setting)"
+  [ "$(git -C "$dir" rev-list --count "$remote/$base..HEAD")" -gt 0 ] || die "'$branch' has no commits beyond $remote/$base"
   if [ "$commits" = conventional ]; then
-    bad="$(git -C "$dir" log --no-merges --format=%s "origin/$base..HEAD" | while IFS= read -r s; do
+    bad="$(git -C "$dir" log --no-merges --format=%s "$remote/$base..HEAD" | while IFS= read -r s; do
       [ "${#s}" -le 72 ] && [[ "$s" =~ ^(feat|fix|chore|docs|refactor|test|perf|style|build|ci|revert)(\([^\)]+\))?!?:\ .+ ]] || echo "  $s"
     done)"
     [ -z "$bad" ] || die "these commits are not Conventional Commits of at most 72 characters — reword them before publishing:
 $bad"
   fi
-  git -C "$dir" push -q -u origin "HEAD:refs/heads/$branch" || die "could not push '$branch'"
-  info "pushed '$branch'"
+  git -C "$dir" push -q -u "$remote" "HEAD:refs/heads/$branch" || die "could not push '$branch' to $remote${repo:+ ($repo)} — does your GitHub login have write access there?"
+  info "pushed '$branch' to $remote${repo:+ ($repo)}"
   [ "$delivery" = pr ] || return 0
   command -v gh >/dev/null 2>&1 || die "opening the pull request needs gh: brew install gh && gh auth login"
-  r="$(cd "$dir" && gh pr list --head "$branch" --base "$base" --state open --json url -q '.[0].url' 2>/dev/null)"
+  [ -n "$repo" ] || die "$remote is not on github.com, so there is no pull request to open — the branch is pushed"
+  r="$(cd "$dir" && gh pr list --repo "$repo" --head "$branch" --base "$base" --state open --json url -q '.[0].url' 2>/dev/null || true)"
   if [ -n "$r" ]; then info "its pull request is open, now with the new commits: $r"; return 0; fi
-  local -a args=(pr create --base "$base" --head "$branch" --fill)
+  local -a args=(pr create --repo "$repo" --base "$base" --head "$branch" --fill)
   [ "$draft" = on ] && args+=(--draft)
   [ "$reviewers" = - ] || args+=(--reviewer "$reviewers")
   (cd "$dir" && gh "${args[@]}") || die "gh could not open the pull request"
@@ -86,16 +105,17 @@ github_status() { # project memory folder -> its git state as one JSON object
   local delivery; delivery="$(printf '%s\n' "$conv" | awk '$1 == "delivery" { print $2 }')"
   branch="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
   head="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || true)"
-  repo="$(git -C "$dir" config --get remote.origin.url 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true)"
+  local remote; remote="$(github_remote "$dir" || echo origin)"
+  repo="$(github_repo "$dir" "$remote")"
   dirty="$(git -C "$dir" status --porcelain 2>/dev/null | wc -l | tr -d ' ' || true)"
   # Measured against the remote-tracking refs as this Mac last saw them: no fetch on a tick.
-  ahead="$(git -C "$dir" rev-list --count "origin/$base..HEAD" 2>/dev/null || git -C "$dir" rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
+  ahead="$(git -C "$dir" rev-list --count "$remote/$base..HEAD" 2>/dev/null || git -C "$dir" rev-list --count "$base..HEAD" 2>/dev/null || echo 0)"
   pushed=false; unpushed="$ahead"
-  if [ -n "$branch" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null 2>&1; then
-    pushed=true; unpushed="$(git -C "$dir" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo 0)"
+  if [ -n "$branch" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    pushed=true; unpushed="$(git -C "$dir" rev-list --count "$remote/$branch..HEAD" 2>/dev/null || echo 0)"
   fi
-  if [ "$pushed" = true ] && command -v gh >/dev/null 2>&1; then
-    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --head "$branch" --state all --limit 1 \
+  if [ "$pushed" = true ] && [ -n "$repo" ] && command -v gh >/dev/null 2>&1; then
+    pr="$(cd "$dir" && GH_PROMPT_DISABLED=1 gh pr list --repo "$repo" --head "$branch" --state all --limit 1 \
       --json number,url,state,isDraft,mergedAt,baseRefName -q '.[0] // empty' 2>/dev/null || true)"
     [ -n "$pr" ] || pr=null
   fi
@@ -176,8 +196,9 @@ github_project_check() { # project — called before each phase of a project lin
   fi
   start=HEAD
   if [ -z "$(git -C "$dir" status --porcelain 2>/dev/null || true)" ]; then
-    git -C "$dir" fetch -q origin "$base" >/dev/null 2>&1 || true
-    if git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$base" >/dev/null 2>&1; then start="origin/$base"
+    local remote; remote="$(github_remote "$dir" || echo origin)"
+    git -C "$dir" fetch -q "$remote" "$base" >/dev/null 2>&1 || true
+    if git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null 2>&1; then start="$remote/$base"
     elif git -C "$dir" rev-parse -q --verify "refs/heads/$base" >/dev/null 2>&1; then start="$base"; fi
   fi
   git -C "$dir" switch -q --no-track -c "$want" "$start" || { info "github: could not make '$want' from $start"; return 1; }
