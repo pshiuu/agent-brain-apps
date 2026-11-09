@@ -9,6 +9,7 @@ seo/          SEO, AEO and GEO content (seo-article, aeo-refresh, article-combin
 web/          websites: redesign-website, new-website (Payload)
 academy/      theses and papers (brain academy)
 clients/      a profile per client that every project for them reuses
+github/       how agents branch and commit, per team and per project; publish with your own login
 ```
 
 The full contract is the brain's `system/skills/app-format/SKILL.md`; playbooks and roles

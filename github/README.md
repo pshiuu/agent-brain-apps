@@ -1,0 +1,62 @@
+# GitHub
+
+How the agents work in git, set once for your team: where work starts, how branches are
+named, how commits are written, and whether finished work is pushed or opened as a pull
+request. Teams do this differently; this app makes it a setting instead of a rule baked
+into every role.
+
+## What it changes
+
+- **Agents** get the `git-workflow` skill. Before they commit they read the project's
+  conventions, keep one branch for the whole project (never one per phase), name it your
+  way, write commits your way, and never commit to a protected branch.
+- **Nothing is pushed by an agent.** A sandbox holds no GitHub credential. Publishing runs on
+  your Mac with your own `git` and `gh` login:
+
+  ```bash
+  brain github conventions [project]   # what that project's agents follow
+  brain github publish [project]       # check, push the branch, open or update its pull request
+  ```
+
+  `publish` refuses a protected branch, uncommitted changes, a branch with nothing beyond
+  its base, and (with Conventional Commits) any commit that is not one. It never merges.
+
+## Settings
+
+Admin → Apps → GitHub writes them to `system/config/github.conf`, for every project:
+
+| Setting | Default | |
+| --- | --- | --- |
+| `base` | `main` | where new branches start and pull requests go |
+| `protected` | `main` | branches nobody commits to directly, e.g. `main,dev` |
+| `types` | `feature,fix,chore` | the branch types you use |
+| `branch` | `{type}/{topic}` | the name: `{type}`, `{topic}` (a short slug of the work), `{project}` |
+| `commits` | `plain` | `plain`, or `conventional` (`feat(scope): subject`) |
+| `delivery` | `local` | `local` (commits stay on the Mac), `push`, or `pr` |
+| `draft` | `on` | open pull requests as drafts |
+| `reviewers` | `-` | GitHub logins to ask for review, comma separated |
+
+One project that works differently (another client's repo, another base branch) says so
+in its brief, which wins over the settings, key by key:
+
+```markdown
+## Git
+base: develop
+branch: {type}/{project}-{topic}
+commits: plain
+```
+
+A team on `dev` with Conventional Commits and pull requests:
+`base dev`, `protected main,dev`, `commits conventional`, `delivery pr`.
+
+## For other apps
+
+An app whose host code creates branches or opens pull requests itself (a task tracker
+that delivers its tasks, say) puts `requires github` in its `app.conf` and asks the same
+script instead of hardcoding a branch:
+
+```bash
+BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$MEM/projects/<project>"
+```
+
+One `key value` line each, with the brief, the settings and the defaults already applied.
