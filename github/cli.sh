@@ -83,6 +83,7 @@ github_status() { # project memory folder -> its git state as one JSON object
   fi
   conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
   base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"; protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
+  local delivery; delivery="$(printf '%s\n' "$conv" | awk '$1 == "delivery" { print $2 }')"
   branch="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
   head="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || true)"
   repo="$(git -C "$dir" config --get remote.origin.url 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true)"
@@ -99,8 +100,8 @@ github_status() { # project memory folder -> its git state as one JSON object
     [ -n "$pr" ] || pr=null
   fi
   local own=true; case ",$protected,$base," in *",$branch,"*) own=false ;; esac
-  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr":%s}\n' \
-    "$now" "$repo" "$branch" "$base" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "$pr"
+  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr":%s}\n' \
+    "$now" "$repo" "$branch" "$base" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "$pr"
 }
 
 # One project per tick, the one checked longest ago, and none more than once a minute:
@@ -116,4 +117,69 @@ github_watch() {
   [ -n "$best" ] || return 0
   github_status "$best" > "$best/github.json.tmp" 2>/dev/null && mv "$best/github.json.tmp" "$best/github.json" || rm -f "$best/github.json.tmp"
   return 0
+}
+
+# ---------- the task's branch, before every phase -----------------------------------
+# A project linked to github (INTEGRATIONS=github in its project.env, which a playbook's
+# playbook.env can set for all its projects) gets its branch from the host, not from an
+# agent: before each phase, project_integrations_check calls this. The name is the
+# GitHub `branch` setting with {project} and {topic} as the project's name, the one given
+# when it was made — `feature/invoice-export`. Only this machine's checkout changes;
+# nothing is pushed.
+#   on the task's branch                  nothing to do
+#   on the base, a protected branch or detached
+#                                         the task's branch: switched to when it exists,
+#                                         else made from the latest base (fetched), or from
+#                                         here when there are uncommitted changes to carry
+#   on a brain/<phase> branch from before renamed, its commits with it
+#   on another branch of its own           left alone (an app that names its own, a branch
+#                                         made by hand) and said so
+github_type() { # playbook types -> the branch type for that kind of work, one of types
+  local want=feature t
+  case "$1" in *fix*) want=fix ;; *investigat*|*research*|*audit*) want=chore ;; esac
+  case ",$2," in *",$want,"*) echo "$want"; return ;; esac
+  t="${2%%,*}"; [ "$want" = chore ] && t="${2##*,}"; echo "$t"
+}
+
+github_task_branch() { # project-memory-folder -> the branch its work belongs on
+  local pdir="$1" conv name playbook
+  conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
+  name="$(basename "$pdir")"
+  playbook="$(awk -F= '$1 == "PLAYBOOK" { print $2 }' "$pdir/project.env" | tr -d '"')"
+  printf '%s\n' "$conv" | awk -v n="$name" -v t="$(github_type "$playbook" "$(printf '%s\n' "$conv" | awk '$1 == "types" { print $2 }')")" \
+    '$1 == "branch" { b = $2; gsub(/\{type\}/, t, b); gsub(/\{project\}/, n, b); gsub(/\{topic\}/, n, b); print b }'
+}
+
+github_project_check() { # project — called before each phase of a project linked to github
+  local pdir="$MEM/projects/$1" dir conv base protected want cur start
+  dir="$(awk -F= '$1 == "PROJECT_DIR" { print $2 }' "$pdir/project.env" | tr -d '"')"; dir="${dir/#\~/$HOME}"
+  # No repository yet: the phase that writes the code makes it, and the next phase gets a branch.
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
+  base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"
+  protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
+  want="$(github_task_branch "$pdir")"
+  git check-ref-format --branch "$want" >/dev/null 2>&1 || { info "github: '$want' is not a branch name — check the branch setting"; return 1; }
+  cur="$(git -C "$dir" branch --show-current 2>/dev/null || true)"
+  [ "$cur" != "$want" ] || return 0
+  if [ -n "$cur" ] && [[ "$cur" == brain/* ]] && ! git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then
+    git -C "$dir" branch -m "$cur" "$want" || { info "github: could not rename '$cur' to '$want'"; return 1; }
+    info "github: '$cur' is now '$want', the task's branch"; return 0
+  fi
+  case ",$protected,$base,," in
+    *",$cur,"*) ;;
+    *) info "github: working on '$cur', not '$want' — switch yourself if that is not the task's"; return 0 ;;
+  esac
+  if git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then
+    git -C "$dir" switch -q "$want" || { info "github: could not switch to '$want' — commit or stash what is in the way"; return 1; }
+    info "github: back on '$want'"; return 0
+  fi
+  start=HEAD
+  if [ -z "$(git -C "$dir" status --porcelain 2>/dev/null || true)" ]; then
+    git -C "$dir" fetch -q origin "$base" >/dev/null 2>&1 || true
+    if git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$base" >/dev/null 2>&1; then start="origin/$base"
+    elif git -C "$dir" rev-parse -q --verify "refs/heads/$base" >/dev/null 2>&1; then start="$base"; fi
+  fi
+  git -C "$dir" switch -q --no-track -c "$want" "$start" || { info "github: could not make '$want' from $start"; return 1; }
+  info "github: '$want' made from $start for this task"
 }

@@ -21,6 +21,16 @@ into every role.
   `publish` refuses a protected branch, uncommitted changes, a branch with nothing beyond
   its base, and (with Conventional Commits) any commit that is not one. It never merges.
 
+## The task's branch
+
+A project linked to this app gets its branch from your Mac, not from an agent: before each
+phase it is put on the branch the `branch` setting names, with the project's name for
+`{topic}` and `{project}`, so the branch is called after the task (`feature/invoice-export`,
+`fix/login-crash`). It is made from the latest base, a `brain/<phase>` branch from before
+is renamed to it with its commits, and a branch you made by hand is left alone. Link a
+project with `INTEGRATIONS=github` in its `project.env`; a playbook links all of its
+projects with the same line in its `playbook.env` (the frappe playbooks do).
+
 ## Where the work is
 
 `brain github status [project]` says what `brain watch` keeps current for every project, at

@@ -29,7 +29,10 @@ GitHub settings, which win over the defaults, so the output is the whole answer:
 ## The branch
 
 1. Already on a branch that is not `base` and not in `protected`: keep it. It is this
-   project's branch, kept across every phase; never make one branch per phase.
+   project's branch, kept across every phase; never make one branch per phase, and never
+   rename or switch it. A project linked to the github app (`INTEGRATIONS=github` in its
+   `project.env`) is put on its branch by the host before every phase, named after the
+   task: `feature/invoice-export`.
 2. Otherwise start one from the latest `base` (`git fetch origin <base>` when the remote
    is reachable, the local `base` when it is not), named by `branch`. The type: a bug fix
    is the fix type, new behaviour the feature type, anything else the last of `types`.

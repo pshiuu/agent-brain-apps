@@ -75,4 +75,35 @@ github_watch; github_watch
 yes "the watcher writes one project per tick" test -f "$MEM/projects/p1/github.json" -a -f "$MEM/projects/p2/github.json"
 before="$(github_mtime "$MEM/projects/p1/github.json")"; sleep 1; github_watch
 is "$(github_mtime "$MEM/projects/p1/github.json")" "$before" "and none again within a minute"
+is "$(jq_ delivery <<<"$(github_status "$MEM/projects/p1")")" push "the status says how work is delivered, for the publish button"
+
+section "the task's branch, from the host, before every phase"
+printf 'base dev\nprotected main,dev\ntypes feature,fix,chore\nbranch {type}/{topic}\n' > "$SYS/config/github.conf"
+git init -q --bare "$T/o3.git"; git init -q -b main "$T/w3"; git -C "$T/w3" remote add origin "$T/o3.git"
+git -C "$T/w3" commit -q --allow-empty -m start; git -C "$T/w3" push -q origin main
+git -C "$T/w3" switch -q -c dev; git -C "$T/w3" commit -q --allow-empty -m "on dev"; git -C "$T/w3" push -q origin dev
+mk() { mkdir -p "$MEM/projects/$1"; printf 'PLAYBOOK=%s\nPROJECT_DIR=%s\n' "$2" "$3" > "$MEM/projects/$1/project.env"; }
+mk invoice-export frappe-change "$T/w3"
+branch3() { git -C "$T/w3" branch --show-current; }
+yes "on the base: the check passes" github_project_check invoice-export
+is "$(branch3)" feature/invoice-export "and the work is on the task's branch, named after the task"
+is "$(git -C "$T/w3" log -1 --format=%s)" "on dev" "made from the latest base"
+yes "again: nothing to do" github_project_check invoice-export
+git -C "$T/w3" switch -q dev
+github_project_check invoice-export >/dev/null
+is "$(branch3)" feature/invoice-export "left on the base, it goes back to the task's branch"
+mk login-crash frappe-fix "$T/w3"; git -C "$T/w3" switch -q dev; echo wip > "$T/w3/wip.txt"
+github_project_check login-crash >/dev/null
+is "$(branch3)" fix/login-crash "a bug fix gets the fix type"
+yes "and uncommitted work comes with it" test -f "$T/w3/wip.txt"
+rm "$T/w3/wip.txt"
+mk legacy frappe-change "$T/w3"; git -C "$T/w3" switch -q -c brain/change dev; git -C "$T/w3" commit -q --allow-empty -m "agent work"
+github_project_check legacy >/dev/null
+is "$(branch3)" feature/legacy "a brain/<phase> branch from before is renamed to the task's"
+is "$(git -C "$T/w3" log -1 --format=%s)" "agent work" "with its commits"
+git -C "$T/w3" switch -q -c feature/by-hand dev
+has "$(github_project_check legacy 2>&1)" "working on 'feature/by-hand'" "another branch of its own is left alone, and said"
+is "$(branch3)" feature/by-hand "and not switched"
+mk research frappe-investigate "$T/w3"
+is "$(github_task_branch "$MEM/projects/research")" chore/research "an investigation is a chore"
 finish
