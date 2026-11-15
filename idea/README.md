@@ -3,7 +3,8 @@
 A place to think before there is a project. Write an idea down in one line and keep
 talking to an agent about it, for as many sessions as it takes. It asks, looks things up,
 tries the cheap experiment in a scratch folder and keeps a living note of where the idea
-stands. There is no playbook, no brief to fill in and no gate to pass.
+stands. Links you put into the idea are read first, through a real browser, and saved
+with it. There is no playbook, no brief to fill in and no gate to pass.
 
 What makes it more than a chat window: the agent files what it learned about the tool,
 the device or the market into the brain's knowledge, tagged by what the idea is about.

@@ -38,7 +38,7 @@ export default function (k) {
   }
 
   function newCard () {
-    const text = k.keep($('textarea')); text.rows = 3; text.placeholder = 'The idea, in a line or a few. A custom firmware for my synth. A tool that does X. Whether Y is worth building.'
+    const text = k.keep($('textarea')); text.rows = 3; text.placeholder = 'The idea, in a line or a few. Paste links too: the agent reads them first. A custom firmware for my synth. A tool that does X.'
     text.setAttribute('aria-label', 'The idea')
     const bar = $('div', 'bar'), talk = btn('primary', 'chat-circle-dots', 'Save and start talking'), save = btn('', 'floppy-disk', 'Just save')
     const go = open => async () => {
