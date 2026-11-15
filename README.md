@@ -10,6 +10,7 @@ web/          websites: redesign-website, new-website (Payload)
 academy/      theses and papers (brain academy)
 clients/      a profile per client that every project for them reuses
 github/       how agents branch and commit, per team and per project; publish with your own login
+idea/         a thought before it is a project: one line, a conversation you resume, a living note (brain idea)
 ```
 
 The full contract is the brain's `system/skills/app-format/SKILL.md`; playbooks and roles
