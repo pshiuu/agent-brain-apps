@@ -11,6 +11,11 @@
 # a minute each, into memory/projects/<p>/github.json — so any app's Studio page can show
 # whether a task was committed, pushed, opened as a pull request and merged.
 #
+# The Studio's GitHub page (ui/main.js) reads github.json and, beside it, github-repo.txt:
+# the checkout's branches, its last 500 commits and what is uncommitted. Its buttons stage
+# memory/projects/<p>/.github-request — commit, push, pull or refresh on its first line, a
+# commit message after it — which github_watch answers into github-last.txt.
+#
 # Pushing happens here, with the host's own git and gh login: a sandbox never holds a
 # GitHub credential. Before anything leaves the machine, publish checks the branch and the
 # commits against the same conventions the agents were given (skills/git-workflow).
@@ -72,14 +77,14 @@ exec bash "$s" check "$1" %q
     "$mark" "$SYS/apps/github/skills/git-workflow/subject.sh" "$2" > "$f.tmp" && chmod +x "$f.tmp" && mv "$f.tmp" "$f"
 }
 
-github_publish() { # [project]
+github_publish() { # [project] [push] — `push`, the Studio's button, pushes with delivery local too
   local pdir dir conv base protected delivery draft reviewers commits branch bad r remote repo want
   pdir="$(github_pdir "${1:-}")" || exit 1
   conv="$(github_conventions "$(basename "$pdir")")" || exit 1
   github_get() { printf '%s\n' "$conv" | awk -v k="$1" '$1 == k { print $2 }'; }
   base="$(github_get base)"; protected="$(github_get protected)"; delivery="$(github_get delivery)"
   draft="$(github_get draft)"; reviewers="$(github_get reviewers)"; commits="$(github_get commits)"
-  [ "$delivery" != local ] || die "delivery is local for $(basename "$pdir"): its commits stay on this machine. Change it in Admin → Apps → GitHub, or in the brief's ## Git"
+  [ "$delivery" != local ] || [ "${2:-}" = push ] || die "delivery is local for $(basename "$pdir"): its commits stay on this machine. Change it in Admin → Apps → GitHub, or in the brief's ## Git"
   dir="$(github_dir "$pdir")"
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || die "$dir is not a git repository"
   remote="$(github_remote "$dir")" || die "$dir has no remote to push to — or several, and none called origin. Name the one to publish to origin: git -C $dir remote rename <name> origin"
@@ -171,6 +176,11 @@ github_status() { # project memory folder -> the git state of ITS branch, as one
     pushed=true; unpushed="$(git -C "$dir" rev-list --count "$remote/$branch..$ref" 2>/dev/null || echo 0)"
   fi
   local own=true; case ",$protected,$base," in *",$branch,"*) own=false ;; esac
+  # A base that is nowhere (a setting naming a branch this repo never had) counts no commits
+  # and can take no pull request: said, so the page does not read "nothing to publish".
+  local base_found=false
+  if git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null 2>&1 \
+    || git -C "$dir" rev-parse -q --verify "refs/heads/$base" >/dev/null 2>&1; then base_found=true; fi
   # GitHub is asked as little as it can be, since every task is checked every minute. The last
   # status (github.json) is the memory: on the same branch at the same commit, a merged or
   # closed pull request is final and never asked again, an open one is asked every 5 minutes,
@@ -198,8 +208,8 @@ github_status() { # project memory folder -> the git state of ITS branch, as one
     [ -z "$head" ] || [ -z "$oid" ] || ! git -C "$dir" cat-file -e "$oid^{commit}" 2>/dev/null \
       || unpushed="$(git -C "$dir" rev-list --count "$oid..$ref" 2>/dev/null || echo 0)"
   fi
-  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr_at":%s,"pr":%s}\n' \
-    "$now" "$repo" "$branch" "$base" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "${at:-0}" "$pr"
+  printf '{"checked_at":"%s","git":true,"repo":"%s","branch":"%s","base":"%s","base_found":%s,"delivery":"%s","own_branch":%s,"head":"%s","commits":%s,"uncommitted":%s,"pushed":%s,"unpushed":%s,"pr_at":%s,"pr":%s}\n' \
+    "$now" "$repo" "$branch" "$base" "$base_found" "$delivery" "$own" "$head" "${ahead:-0}" "${dirty:-0}" "$pushed" "${unpushed:-0}" "${at:-0}" "$pr"
 }
 
 # One project per tick, the one checked longest ago, and none more than once a minute:
@@ -212,8 +222,124 @@ github_watch() {
     [ $((now - m)) -ge 60 ] || continue
     if [ -z "$oldest" ] || [ "$m" -lt "$oldest" ]; then oldest="$m"; best="$pdir"; fi
   done
+  github_requests
   [ -n "$best" ] || return 0
-  github_status "$best" > "$best/github.json.tmp" 2>/dev/null && mv "$best/github.json.tmp" "$best/github.json" || rm -f "$best/github.json.tmp"
+  github_refresh "$best"
+  return 0
+}
+github_refresh() { # project-memory-folder — its status and its repo, written for the Studio
+  local f
+  github_status "$1" > "$1/github.json.tmp" 2>/dev/null && mv "$1/github.json.tmp" "$1/github.json" || rm -f "$1/github.json.tmp"
+  f="$1/github-repo.txt"
+  github_repo_text "$1" > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || rm -f "$f.tmp"
+}
+
+# ---------- the Studio's GitHub page ------------------------------------------------
+# The checkout as text, because the cockpit cannot run git: one record a line, its fields
+# split by the unit separator (0x1f), so a subject needs no escaping and no jq writes it.
+#   H key value                        current (branch), remote, task (this task's branch)
+#   B refname sha unix-time subject    every local branch and every branch of the remote
+#   C sha parents author unix-time subject   the last 500 commits on any of them, newest first
+#   F XY path                          what is uncommitted (git status --porcelain)
+# Ahead, behind and pushed are the page's to work out from the parents; nothing is fetched.
+github_repo_text() { # project-memory-folder
+  local dir remote u=$'\037'
+  dir="$(github_dir "$1")"
+  [ -n "$dir" ] && git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  remote="$(github_remote "$dir" || echo origin)"
+  printf 'H%scurrent%s%s\n' "$u" "$u" "$(git -C "$dir" branch --show-current 2>/dev/null || true)"
+  printf 'H%sremote%s%s\n' "$u" "$u" "$remote"
+  printf 'H%stask%s%s\n' "$u" "$u" "$(github_branch_of "$1")"
+  git -C "$dir" for-each-ref --format="B$u%(refname)$u%(objectname)$u%(committerdate:unix)$u%(subject)" refs/heads "refs/remotes/$remote" 2>/dev/null || true
+  git -C "$dir" log --branches --remotes="$remote" --date-order -n 500 --format="C$u%H$u%P$u%an$u%at$u%s" 2>/dev/null || true
+  git -C "$dir" status --porcelain 2>/dev/null | sed "s/^\(..\) /F$u\1$u/" || true
+}
+
+github_busy() { # dir -> true while any project's phase runs in that code folder
+  local f p
+  for f in "$MEM"/projects/*/project.env; do
+    p="${f%/project.env}"
+    [ "$(github_dir "$p")" = "$1" ] && compgen -G "$p/phases/*.running" >/dev/null && return 0
+  done
+  return 1
+}
+
+# One thing the page asked for, in the project's checkout. It says what happened on stdout
+# and returns non-zero when it did not. Never while a phase runs in that folder: the tree is
+# the agent's then, and an agent can write a request file too — publishing is never its.
+github_do() { # project-memory-folder verb message-file
+  local pdir="$1" verb="$2" msg="$3" dir conv base protected cur want remote before
+  dir="$(github_dir "$pdir")"
+  [ -n "$dir" ] && git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { echo "$dir is not a git repository"; return 1; }
+  [ "$verb" != refresh ] || return 0
+  ! github_busy "$dir" || { echo "A phase is running in $dir. Ask again once it has finished."; return 1; }
+  conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
+  base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"; protected="$(printf '%s\n' "$conv" | awk '$1 == "protected" { print $2 }')"
+  cur="$(git -C "$dir" branch --show-current 2>/dev/null || true)"; want="$(github_branch_of "$pdir")"
+  case "$verb" in
+    commit)
+      [ -n "$cur" ] || { echo "The checkout is not on a branch."; return 1; }
+      [ "$cur" = "$want" ] || { echo "The checkout is on '$cur', not this task's '$want': what is uncommitted there is not this task's to commit."; return 1; }
+      case ",$protected,$base," in *",$cur,"*) echo "'$cur' is a branch nobody commits to directly."; return 1 ;; esac
+      [ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ] || { echo "Nothing to commit."; return 1; }
+      grep -q '[^[:space:]]' "$msg" 2>/dev/null || { echo "A commit needs a message."; return 1; }
+      github_hook "$dir" "$pdir"
+      # Everything shown as uncommitted goes in: the page lists the files before it asks.
+      git -C "$dir" add -A 2>&1 && git -C "$dir" commit -q -F "$msg" 2>&1 || { echo "Nothing was committed."; return 1; }
+      echo "Committed $(git -C "$dir" log -1 --format='%h %s')" ;;
+    push)
+      ( github_publish "$(basename "$pdir")" push ) 2>&1 ;;
+    pull)
+      remote="$(github_remote "$dir")" || { echo "$dir has no remote to pull from, or several and none called origin."; return 1; }
+      git -C "$dir" fetch -q --prune "$remote" 2>&1 || { echo "Could not fetch from $remote."; return 1; }
+      echo "Fetched $remote."
+      local rc=0
+      if [ -n "$cur" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$cur" >/dev/null 2>&1; then
+        before="$(git -C "$dir" rev-parse HEAD)"
+        if git -C "$dir" merge -q --ff-only "$remote/$cur" >/dev/null 2>&1; then
+          echo "'$cur': $(git -C "$dir" rev-list --count "$before..HEAD") new commit(s) from $remote."
+        else echo "'$cur' was left as it is: it has commits $remote/$cur does not, or uncommitted changes are in the way."; rc=1; fi
+      fi
+      # The base too, when it is not the branch checked out: fast-forward only, never a merge.
+      if [ "$base" != "$cur" ] && git -C "$dir" rev-parse -q --verify "refs/heads/$base" >/dev/null 2>&1 \
+        && git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null 2>&1; then
+        before="$(git -C "$dir" rev-parse "refs/heads/$base")"
+        if git -C "$dir" fetch -q . "refs/remotes/$remote/$base:refs/heads/$base" >/dev/null 2>&1; then
+          echo "'$base': $(git -C "$dir" rev-list --count "$before..refs/heads/$base") new commit(s) from $remote."
+        else echo "'$base' was left as it is: it has commits $remote/$base does not."; rc=1; fi
+      fi
+      return "$rc" ;;
+    *) echo "'$verb' is not something the GitHub page can ask for."; return 2 ;;
+  esac
+}
+
+# What the page staged: `.github-request`, verbs on its first line (commit, push, pull,
+# refresh — in that order when several, stopping at the first that fails), a commit message
+# on the lines after. The answer is github-last.txt: "<verbs> <exit> <unix-time>", then
+# what each verb said. The request is words from a fixed list and a message handed to git
+# as a file: never a command, never a path.
+github_requests() {
+  local req pdir verbs verb out rc said
+  # A request the watcher died on would keep the page from ever asking again.
+  find "$MEM"/projects/*/.github-request.taken -mmin +5 -delete 2>/dev/null || true
+  for req in "$MEM"/projects/*/.github-request; do
+    [ -f "$req" ] || continue
+    pdir="${req%/.github-request}"
+    [ -f "$pdir/project.env" ] || { rm -f "$req"; continue; }
+    mv "$req" "$req.taken" 2>/dev/null || continue
+    verbs="$(head -1 "$req.taken" | tr -dc 'a-z ' | cut -c1-40)"
+    tail -n +2 "$req.taken" > "$pdir/.github-message"
+    out=""; rc=0
+    [ -n "${verbs// /}" ] || { out="An empty request."; rc=2; }
+    for verb in $verbs; do
+      said="$( (github_do "$pdir" "$verb" "$pdir/.github-message") 2>&1 )" || rc=$?
+      out="$out$said"$'\n'
+      [ "$rc" = 0 ] || break
+    done
+    printf '%s %s %s\n%s' "$verbs" "$rc" "$(date +%s)" "$out" > "$pdir/github-last.txt.tmp" && mv "$pdir/github-last.txt.tmp" "$pdir/github-last.txt"
+    rm -f "$req.taken" "$pdir/.github-message"
+    github_refresh "$pdir"
+  done
   return 0
 }
 

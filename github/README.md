@@ -61,6 +61,35 @@ GitHub is asked only about a branch that was pushed, an open pull request at mos
 minutes, and a merged or closed one never again unless new commits land on its branch: a
 finished task costs nothing.
 
+## The GitHub page in the Studio
+
+**GitHub → Repositories** lists every linked task by repository: its branch, where its work
+is (uncommitted, committed, pushed, pull request) and its pull request. A task's page has:
+
+- **Status**: branch, base, commits beyond the base, whether it is on GitHub, the pull
+  request, and what the last button did, with git's own words when it failed.
+- **Uncommitted changes**: every file by name, a message box, **Commit** and **Commit and
+  push**. All listed files go into the commit; the commit style is checked by the same hook
+  the agents have, and a refused message stays in the box.
+- **Push** (or **Push and open pull request**, by the `delivery` setting) and **Pull**.
+  Push is `brain github publish` with all its checks; with delivery `local` the button
+  still pushes, because you pressed it. Pull fetches, then fast-forwards the checked-out
+  branch and the base. It never merges: a branch that has diverged is left alone and said.
+- **Branches**: local and on GitHub, each against the base (ahead, behind) and against its
+  own copy on GitHub (pushed, to push, to pull, only here, only there).
+- **Commits** of the branch you pick, newest first: type, subject, author, when, a link to
+  the commit on GitHub once it is there, and a hollow dot while it is not pushed.
+
+The cockpit runs no git. `brain watch` writes what the page shows into the project's memory
+(`github.json`, `github-repo.txt`: branches, the last 500 commits, uncommitted files) at most
+once a minute, and at once after a button. A button stages `.github-request` (verbs from
+`commit`, `push`, `pull`, `refresh`, and a commit message); the answer is `github-last.txt`.
+Nothing runs while a phase is working in that code folder.
+
+A base branch the repository does not have (a `base dev` setting on a repo with only
+`main`) is said on the page: no commits can be counted against it and no pull request
+opened into it, so Push is not offered until the base exists or the setting names another.
+
 ## Settings
 
 Admin → Apps → GitHub writes them to `system/config/github.conf`, for every project:

@@ -163,4 +163,41 @@ is "$(git -C "$T/w4" branch --show-current)" feature/deesa-tax "and the checkout
 is "$(jq_ pushed <<<"$(github_status "$MEM/projects/deesa-tax")")" true "the status reads that remote too"
 git -C "$T/w4" remote add other "$T/up.git"; git -C "$T/w4" commit -q --allow-empty -m "feat(tax): more"
 has "$( (github_publish deesa-tax) 2>&1)" "none called origin" "two remotes and no origin: it asks which, nothing is guessed"
+section "the Studio's page: the repo as text, and commit, push and pull from a request"
+printf 'base main\nprotected main\nbranch {type}/{topic}\ncommits conventional\ndelivery local\n' > "$SYS/config/github.conf"
+git init -q --bare "$T/o5.git"; git init -q -b main "$T/w5"; git -C "$T/w5" remote add origin "$T/o5.git"
+git -C "$T/w5" commit -q --allow-empty -m "chore: start"; git -C "$T/w5" push -q origin main
+mk page frappe-feature "$T/w5"; P5="$MEM/projects/page"
+github_project_check page >/dev/null
+echo one > "$T/w5/a.txt"
+askp() { printf '%s\n' "$@" > "$P5/.github-request"; github_requests; }
+last() { cat "$P5/github-last.txt"; }
+askp commit "feat: add a"
+has "$(last)" "Committed" "a commit request commits what is uncommitted"
+is "$(head -1 "$P5/github-last.txt" | cut -d' ' -f1-2)" "commit 0" "and its answer says which verb and how it went"
+is "$(git -C "$T/w5" log -1 --format=%s)" "feat: add a" "with the message as written"
+no "the request is gone once answered" test -e "$P5/.github-request.taken"
+R="$(cat "$P5/github-repo.txt")"
+has "$R" "$(printf 'H\037task\037feature/page')" "the repo text names the task's branch"
+has "$R" "$(printf 'B\037refs/heads/feature/page\037')" "its branches"
+has "$R" "$(printf '\037feat: add a')" "and its commits"
+is "$(jq_ base_found <<<"$(cat "$P5/github.json")")" true "the status says the base is there"
+echo two > "$T/w5/b.txt"; askp commit "added b"
+has "$(last)" "Nothing was committed" "a message that breaks the commit style is refused by the hook, and said"
+has "$(cat "$P5/github-repo.txt")" "$(printf 'F\037A \037b.txt')" "what is uncommitted is listed"
+askp "commit push" "feat: add b"
+has "$(last)" "pushed 'feature/page'" "commit and push in one request, and the Push button pushes with delivery local too"
+is "$(git -C "$T/o5.git" log -1 --format=%s feature/page)" "feat: add b" "the remote has it"
+askp "rm -rf"
+has "$(last)" "not something the GitHub page can ask for" "only its four verbs are ever run"
+git clone -q "$T/o5.git" "$T/c5" 2>/dev/null; git -C "$T/c5" switch -q feature/page; echo x > "$T/c5/c.txt"
+git -C "$T/c5" add -A; git -C "$T/c5" commit -q -m "feat: from elsewhere"; git -C "$T/c5" push -q origin feature/page
+askp pull
+has "$(last)" "'feature/page': 1 new commit(s)" "pull fast-forwards the checked-out branch"
+is "$(git -C "$T/w5" log -1 --format=%s)" "feat: from elsewhere" "and the commit is here"
+mkdir -p "$P5/phases"; : > "$P5/phases/build.running"; echo z > "$T/w5/z.txt"; askp commit "feat: z"
+has "$(last)" "A phase is running" "nothing is touched while a phase runs in that folder"
+rm "$P5/phases/build.running" "$T/w5/z.txt"
+printf 'base dev\nprotected main,dev\ndelivery pr\n' > "$SYS/config/github.conf"
+is "$(jq_ base_found <<<"$(github_status "$P5")")" false "a base this repo never had is said, not counted as no commits"
 finish

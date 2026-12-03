@@ -1,0 +1,70 @@
+/* The GitHub page. Colours and radii are the Studio's own tokens, so both themes follow. */
+.gh-live { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.gh-branch, .gh-sha { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+.gh-why { margin: 0; font-size: 13px; color: var(--muted); }
+
+.gh-chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: var(--r-t); font-size: 11.5px; font-weight: 500; white-space: nowrap; background: var(--idle-bg); color: var(--idle-fg); }
+.gh-chip .ph { font-size: 12px; }
+.gh-chip.you, .gh-chip.changed, .gh-chip.renamed { background: var(--you-bg); color: var(--you-fg); }
+.gh-chip.done, .gh-chip.new, .gh-chip.added { background: var(--done-bg); color: var(--done-fg); }
+.gh-chip.bad, .gh-chip.deleted, .gh-chip.conflict { background: var(--bad-bg); color: var(--bad-fg); }
+.gh-chip.task, .gh-chip.type { background: var(--work-bg); color: var(--work-fg); }
+.gh-chip.type.fix { background: var(--bad-bg); color: var(--bad-fg); }
+.gh-chip.type.test, .gh-chip.type.docs, .gh-chip.type.chore, .gh-chip.type.refactor, .gh-chip.type.style, .gh-chip.type.ci, .gh-chip.type.build { background: var(--idle-bg); color: var(--idle-fg); }
+
+/* Status: the facts in a row, then the buttons, then what the last one did. */
+.gh-facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 20px; margin-bottom: 16px; }
+.gh-fact { display: grid; gap: 4px; min-width: 0; font-size: 13.5px; }
+.gh-fact > span { font-size: 12px; }
+.gh-fact > div { overflow-wrap: anywhere; }
+.gh-actions { margin: 0 0 10px; }
+.gh-result { margin-top: 14px; border: 1px solid var(--line-2); border-left: 3px solid var(--done-fg); border-radius: var(--r-c); background: var(--sunk); padding: 10px 14px; }
+.gh-result.bad { border-left-color: var(--bad-fg); }
+.gh-result-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gh-result-head .ph { color: var(--done-fg); font-size: 16px; }
+.gh-result.bad .gh-result-head .ph { color: var(--bad-fg); }
+.gh-result-head strong { font-weight: 600; }
+.gh-result-head strong::first-letter { text-transform: uppercase; }
+.gh-result-head .dim { margin-left: auto; font-size: 12px; }
+.gh-result pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono); color: var(--ink-2); max-height: 220px; overflow: auto; }
+
+/* Uncommitted files and the commit form. */
+.gh-files { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-c); max-height: 260px; overflow: auto; }
+.gh-files li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line-2); min-width: 0; }
+.gh-files li:last-child { border-bottom: 0; }
+.gh-files .gh-chip { flex: 0 0 68px; justify-content: center; }
+.gh-files code { font: 12.5px var(--mono); overflow-wrap: anywhere; min-width: 0; }
+.gh-message { width: 100%; font: 13px/1.5 var(--mono); min-height: 76px; }
+
+/* Branches. */
+.gh-bname { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.gh-bname > .ph { color: var(--muted); font-size: 15px; }
+.gh-last { display: grid; gap: 2px; min-width: 0; max-width: 46ch; }
+.gh-last span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-last .dim { font-size: 12px; }
+tr.gh-on td { background: var(--sunk); }
+tr.gh-on td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+
+/* Commits: a rail with a dot per commit, filled once it is on GitHub. */
+.gh-timeline { list-style: none; margin: 0; padding: 0; }
+.gh-commit { position: relative; display: flex; gap: 14px; padding: 0 0 18px 0; min-width: 0; }
+.gh-commit::before { content: ""; position: absolute; left: 5px; top: 16px; bottom: -4px; width: 2px; background: color-mix(in srgb, var(--muted) 38%, var(--surface)); border-radius: 1px; }
+.gh-commit:last-child { padding-bottom: 2px; }
+.gh-commit:last-child::before { display: none; }
+.gh-dot { flex: 0 0 12px; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: var(--done-fg); box-shadow: 0 0 0 3px var(--surface); position: relative; z-index: 1; }
+.gh-commit.local .gh-dot { background: var(--surface); border: 2px solid var(--you); }
+.gh-c-main { display: grid; gap: 5px; min-width: 0; flex: 1; }
+.gh-c-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 13.5px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.gh-c-title .gh-chip { align-self: center; }
+.gh-c-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; }
+.gh-c-meta a.gh-sha { color: var(--work-fg); }
+.gh-older { margin-top: 16px; }
+.gh-older .gh-timeline { padding: 4px 0 14px; }
+.gh-older .gh-dot { box-shadow: 0 0 0 3px var(--surface); }
+
+@media (max-width: 1100px) { .gh-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .gh-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gh-result-head { flex-wrap: wrap; }
+  .gh-result-head .dim { margin-left: 0; flex-basis: 100%; }
+}
