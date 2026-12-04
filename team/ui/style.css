@@ -1,0 +1,77 @@
+/* The Team page. Colours and radii are the Studio's own tokens, so both themes follow. */
+.tm-live { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.tm-label { font-size: 13px; font-weight: 500; color: var(--ink); }
+.tm-hint { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.tm-live .field { display: grid; gap: 6px; margin: 0 0 14px; }
+.tm-live .pad > p.tm-hint { margin: -6px 0 16px; }
+.tm-live .field input, .tm-live .field select { width: 100%; }
+.tm-live .field input { font: 12.5px var(--mono); }
+
+/* Nobody shared yet: what a team is in three steps, then the two ways in, side by side. */
+.tm-hero { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 24px 28px; }
+.tm-hero h2 { margin: 0 0 16px; font-size: 17px; font-weight: 600; }
+.tm-hero ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.tm-hero li { counter-increment: step; display: grid; align-content: start; gap: 4px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tm-hero li::before { content: counter(step); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 4px; font-size: 12px; font-weight: 600; background: var(--work-bg); color: var(--work-fg); }
+.tm-hero li strong { font-weight: 600; color: var(--ink); }
+.tm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.tm-more > summary { cursor: pointer; font-size: 13.5px; color: var(--muted); margin-bottom: 16px; }
+.tm-more > summary:hover { color: var(--ink); }
+
+/* People: a round mark per person, in a colour that stays theirs. */
+.tm-avatar { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 600; letter-spacing: .02em; background: var(--idle-bg); color: var(--idle-fg); }
+.tm-avatar.big { width: 34px; height: 34px; font-size: 12.5px; }
+.tm-avatar.work { background: var(--work-bg); color: var(--work-fg); }
+.tm-avatar.done { background: var(--done-bg); color: var(--done-fg); }
+.tm-avatar.you { background: var(--you-bg); color: var(--you-fg); }
+.tm-avatar.bad { background: var(--bad-bg); color: var(--bad-fg); }
+.tm-top { display: grid; gap: 16px; }
+.tm-people { display: flex; flex-wrap: wrap; gap: 10px; }
+.tm-person { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--line-2); border-radius: 999px; min-width: 0; }
+.tm-person.on { border-color: var(--work-fg); background: var(--work-bg); }
+.tm-person > div { display: grid; min-width: 0; line-height: 1.3; }
+.tm-person strong { font-size: 13px; font-weight: 600; }
+.tm-person span.dim { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.tm-invite { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 14px; border-radius: var(--r-c); background: var(--sunk); font-size: 12.5px; }
+.tm-invite code { font: 12.5px var(--mono); overflow-wrap: anywhere; color: var(--ink); }
+.tm-invite button { margin-left: auto; }
+
+/* Projects: name, where it stands, who holds it. */
+.tm-rows { display: grid; }
+.tm-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(110px, .5fr) minmax(0, 1.5fr); align-items: center; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--line-2); min-width: 0; }
+.tm-row:first-child { border-top: 0; }
+.tm-name { display: grid; gap: 2px; min-width: 0; }
+.tm-name .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-name .dim { font-size: 12px; }
+.tm-hold { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.tm-hold .dim { font-size: 12px; }
+.tm-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-hold button { margin-left: auto; }
+
+.tm-apps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.tm-apps li { display: flex; gap: 10px; align-items: baseline; }
+.tm-apps strong { font-weight: 600; min-width: 90px; }
+
+/* Activity: newest first. */
+.tm-feed { list-style: none; margin: 0; padding: 4px 0; }
+.tm-feed li { display: flex; align-items: center; gap: 10px; padding: 8px 20px; font-size: 13.5px; min-width: 0; }
+.tm-feed li > div { min-width: 0; overflow-wrap: anywhere; }
+.tm-feed strong { font-weight: 600; }
+.tm-feed .dim { margin-left: auto; flex: 0 0 auto; font-size: 12px; }
+
+.tm-result { border: 1px solid var(--line-2); border-left: 3px solid var(--bad-fg); border-radius: var(--r-c); background: var(--sunk); padding: 10px 14px; }
+.tm-result-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.tm-result-head .ph { color: var(--bad-fg); font-size: 16px; }
+.tm-result-head strong::first-letter { text-transform: uppercase; }
+.tm-result-head .dim { margin-left: auto; font-size: 12px; }
+.tm-result pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.55 var(--mono); color: var(--ink-2); max-height: 220px; overflow: auto; }
+.tm-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13.5px; }
+.tm-panel a { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .tm-hero ol, .tm-two { grid-template-columns: 1fr; }
+  .tm-row { grid-template-columns: 1fr; gap: 8px; }
+  .tm-hold button, .tm-invite button { margin-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .tm-person, .tm-row { transition: background-color .15s ease, border-color .15s ease; } }
+.tm-live .card header p { overflow-wrap: anywhere; }
