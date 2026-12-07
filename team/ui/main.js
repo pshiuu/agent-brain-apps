@@ -68,6 +68,7 @@ export function sentence (what, titled = n => n) {
     const run = part.match(/^(started|finished) a run on (.+)$/)
     if (run) return `${run[1]} a run on ${titled(run[2])}`
     if (part === 'the team apps') return 'updated the team\'s apps'
+    if (part === 'joined the team') return part
     if (part === 'app memory') return 'updated the app\'s memory'
     return `changed ${titled(part)}`
   }).join(', ') || 'synced'

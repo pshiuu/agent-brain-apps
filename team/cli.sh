@@ -105,6 +105,10 @@ team_commit() { # team -> what changed here, committed
         $NF ~ /^projects\// { what = a[2] }
         !seen[what]++ { out = out (out == "" ? "" : ", ") what; if (++k == 4) exit }
         END { print out }')" >/dev/null
+  # The Team page knows people by their commits: a brain that joined and has changed nothing
+  # yet says so, or nobody else sees it is on the team.
+  team_git "$t" log --format=%s 2>/dev/null | awk -v m="$(team_me): " 'index($0, m) == 1 { f = 1 } END { exit !f }' \
+    || team_git "$t" commit -q --allow-empty -m "$(team_me): joined the team" >/dev/null
 }
 
 team_safe() { # team ref -> non-zero, saying why, unless every file in that tree may land in this memory

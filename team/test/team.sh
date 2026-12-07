@@ -52,6 +52,8 @@ has "$(cat "$MEM/projects/task1/project.env")" "PLAYBOOK=lab-book" "and keeps th
 is "$(cat "$MEM/apps/lab/workspaces/k1/context.md")" ctx "the app memory came along"
 is "$(team_projects shop | tr '\n' ' ')" "home task1 " "B's team projects"
 no "joining twice: refused" team_join "$T/team.git" --dir "$DEV/shop"
+team_sync shop >/dev/null
+has "$(remote log --format=%s main)" "b@test: joined the team" "B's join is on the remote, so A's Team page lists B"
 
 section "sync both ways, and a retro's lessons"
 as a; echo "more" >> "$MEM/projects/home/brief.md"; echo lessons > "$MEM/projects/task1/phases/retro.md"; : > "$MEM/projects/task1/phases/retro.done"

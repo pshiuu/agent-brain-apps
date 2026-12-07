@@ -32,7 +32,7 @@ assert.equal(nameOf('Anna Weber@mbp'), 'Anna Weber'); assert.equal(initials('Ann
 const title = n => ({ task1: 'Masters' })[n] || n
 assert.equal(sentence('task1, app memory', title), 'changed Masters, updated the app\'s memory')
 assert.equal(sentence('started a run on task1', title), 'started a run on Masters')
-assert.equal(sentence('the team apps'), 'updated the team\'s apps'); assert.equal(sentence(''), 'synced')
+assert.equal(sentence('the team apps'), 'updated the team\'s apps'); assert.equal(sentence('joined the team'), 'joined the team'); assert.equal(sentence(''), 'synced')
 assert.equal(since(990, 1000), 'just now'); assert.equal(since(0, 7200), '2 h ago')
 
 assert.deepEqual(parseLast('1700 1 join\nno team at x\nline two'), { at: 1700, exit: 1, verb: 'join', said: 'no team at x\nline two' })
