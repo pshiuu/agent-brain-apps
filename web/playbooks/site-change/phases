@@ -1,0 +1,11 @@
+# phase        role                 fix-role (who fixes when this review FAILs)
+scope          site-change-planner
+scope-gate     human                site-change-planner
+design         web-designer
+design-review  design-reviewer      web-designer
+design-gate    human                web-designer
+build          payload-porter
+code-review    code-reviewer        payload-porter
+qa             qa                   payload-porter
+accept-gate    human                payload-porter
+retro          retro
