@@ -18,8 +18,16 @@ into every role.
   brain github publish [project]       # check, push the branch, open or update its pull request
   ```
 
-  `publish` refuses a protected branch, uncommitted changes, a branch with nothing beyond
-  its base, and (with Conventional Commits) any commit that is not one. It never merges.
+  `publish` refuses a protected branch, uncommitted changes (and names the files), a branch
+  with nothing beyond its base, and (with Conventional Commits) any commit that is not one.
+  It never merges.
+- **A finished task publishes itself.** With `delivery` `push` or `pr` and `autopublish` on
+  (the default), `brain watch` runs `publish` within about a minute of a linked task's
+  playbook finishing: the last gate approved, the retro written. Same checks; a refusal
+  shows on the task's GitHub page, and a new commit or the Push button tries again. Merging
+  stays yours. Left alone: a task another app is linked to as well (AgencyOS Sync delivers
+  its own), a task whose checkout has moved on to another branch, and one GitHub already
+  has. Off in Admin → Apps → GitHub, or `autopublish: off` in a brief's `## Git`.
 
 ## The task's branch
 

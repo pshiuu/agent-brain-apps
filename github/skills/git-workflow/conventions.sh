@@ -9,11 +9,11 @@
 #   conventions.sh [project memory folder]      BRAIN_SYSTEM names system/ when set
 set -u
 SYS="${BRAIN_SYSTEM:-$(cd "$(dirname "$0")/../../../.." && pwd)}"
-KEYS="base protected types branch commits delivery draft reviewers"
+KEYS="base protected types branch commits delivery draft reviewers autopublish"
 default() {
   case "$1" in
     base|protected) echo main ;; types) echo feature,fix,chore ;; branch) echo '{type}/{topic}' ;;
-    commits) echo plain ;; delivery) echo local ;; draft) echo on ;; reviewers) echo - ;;
+    commits) echo plain ;; delivery) echo local ;; draft|autopublish) echo on ;; reviewers) echo - ;;
   esac
 }
 valid() { # key value -> zero when the value has that key's shape
@@ -24,7 +24,7 @@ valid() { # key value -> zero when the value has that key's shape
     branch) [[ "$2" =~ ^[A-Za-z0-9._/{}-]+$ ]] && [[ "$2" == *"{topic}"* || "$2" == *"{project}"* ]] ;;
     commits) [ "$2" = plain ] || [ "$2" = conventional ] ;;
     delivery) [ "$2" = local ] || [ "$2" = push ] || [ "$2" = pr ] ;;
-    draft) [ "$2" = on ] || [ "$2" = off ] ;;
+    draft|autopublish) [ "$2" = on ] || [ "$2" = off ] ;;
     reviewers) [ "$2" = - ] || [[ "$2" =~ ^[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*$ ]] ;;
   esac
 }

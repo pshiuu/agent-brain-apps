@@ -17,7 +17,8 @@
 # commit message after it — which github_watch answers into github-last.txt.
 #
 # Pushing happens here, with the host's own git and gh login: a sandbox never holds a
-# GitHub credential. Before anything leaves the machine, publish checks the branch and the
+# GitHub credential. With autopublish on (the default), the watcher publishes a task by
+# itself once its playbook is finished (github_autopublish). Before anything leaves the machine, publish checks the branch and the
 # commits against the same conventions the agents were given (skills/git-workflow).
 
 cmd_github() {
@@ -50,6 +51,10 @@ github_remote() { # dir -> the remote work goes to: origin, else the only remote
   if printf '%s\n' "$all" | grep -qx origin; then echo origin
   elif [ -n "$all" ] && [ "$(printf '%s\n' "$all" | wc -l | tr -d ' ')" = 1 ]; then echo "$all"
   else return 1; fi
+}
+github_dirty() { # dir -> what is uncommitted there, named, so a refusal says which files
+  git -C "$1" status --porcelain 2>/dev/null \
+    | awk 'NR <= 5 { printf "%s%s", (NR > 1 ? ", " : ""), substr($0, 4) } END { if (NR > 5) printf " and %d more", NR - 5 }' || true
 }
 github_repo() { # dir remote -> owner/repo when that remote is on github.com, else nothing
   git -C "$1" config --get "remote.$2.url" 2>/dev/null | sed -nE 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+)$#\2#p' | sed 's/\.git$//' || true
@@ -102,7 +107,8 @@ github_publish() { # [project] [push] — `push`, the Studio's button, pushes wi
   if [ -n "$want" ] && [ "$branch" != "$want" ]; then die "$dir is on '$branch', not this task's '$want': nothing was pushed. Switch to it first: git -C $dir switch $want"; fi
   [ -n "$want" ] || ! github_claimed "$pdir" "$dir" "$branch" || die "$dir is on '$branch', another task's branch: nothing was pushed"
   case ",$protected,$base," in *",$branch,"*) die "$dir is on '$branch', which nobody commits to directly. The work belongs on its own branch: nothing was pushed" ;; esac
-  [ -z "$(git -C "$dir" status --porcelain)" ] || die "$dir has uncommitted changes: commit or stash them first"
+  bad="$(github_dirty "$dir")"
+  [ -z "$bad" ] || die "$dir has uncommitted changes ($bad): commit, stash or git-ignore them first"
   github_hook "$dir" "$pdir"
   git -C "$dir" fetch -q "$remote" "+refs/heads/$base:refs/remotes/$remote/$base" || die "could not fetch $remote/$base from $dir — is there a '$base' branch on $remote? (the GitHub base setting)"
   [ "$(git -C "$dir" rev-list --count "$remote/$base..HEAD" 2>/dev/null || echo 0)" -gt 0 ] || die "'$branch' has no commits beyond $remote/$base"
@@ -224,7 +230,7 @@ github_watch() {
   done
   github_requests
   [ -n "$best" ] || return 0
-  github_refresh "$best"
+  github_autopublish "$best" || github_refresh "$best"
   return 0
 }
 github_refresh() { # project-memory-folder — its status and its repo, written for the Studio
@@ -232,6 +238,50 @@ github_refresh() { # project-memory-folder — its status and its repo, written 
   github_status "$1" > "$1/github.json.tmp" 2>/dev/null && mv "$1/github.json.tmp" "$1/github.json" || rm -f "$1/github.json.tmp"
   f="$1/github-repo.txt"
   github_repo_text "$1" > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" || rm -f "$f.tmp"
+}
+
+# ---------- a finished task publishes itself -----------------------------------------
+# With delivery push or pr and autopublish on, a task's branch is published once its
+# playbook is finished: the last gate approved and the retro written, so no phase can be
+# working in the folder. The watcher does it on its once-a-minute look at the task, with
+# publish's own checks, as the Push button would. Only a task linked to github alone: one
+# another app is linked to too (AgencyOS Sync) is that app's to deliver. Only while the
+# checkout is on the task's branch and that branch holds commits GitHub does not have, so a
+# task merged or moved on from is left alone. Each commit is tried once (.github-autopublished
+# holds it): a refusal shows on the GitHub page until a new commit or the Push button.
+github_finished() { # project-memory-folder -> true when every phase of its playbook is done
+  local pb f p
+  pb="$(awk -F= '$1 == "PLAYBOOK" { print $2 }' "$1/project.env" 2>/dev/null | tr -d '"')"
+  [ -n "$pb" ] || return 1
+  f="$(playbook_dir "$pb")/phases"; [ -f "$f" ] || return 1
+  for p in $(awk '$1 !~ /^#/ && NF >= 2 { print $1 }' "$f"); do [ -f "$1/phases/$p.done" ] || return 1; done
+}
+github_autopublish() { # project-memory-folder -> zero when it published, or tried to
+  local pdir="$1" dir branch head remote conv base out rc=0
+  [ "$(awk -F= '$1 == "INTEGRATIONS" { print $2 }' "$pdir/project.env" 2>/dev/null | tr -d "\"' ")" = github ] || return 1
+  branch="$(cat "$pdir/github.branch" 2>/dev/null || true)"; [ -n "$branch" ] || return 1
+  github_finished "$pdir" || return 1
+  dir="$(github_dir "$pdir")"
+  [ "$(git -C "$dir" branch --show-current 2>/dev/null || true)" = "$branch" ] || return 1
+  head="$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null)" || return 1
+  [ "$(cat "$pdir/.github-autopublished" 2>/dev/null || true)" != "$head" ] || return 1
+  remote="$(github_remote "$dir")" || return 1
+  ! git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$branch" >/dev/null 2>&1 \
+    || [ "$(git -C "$dir" rev-list --count "$remote/$branch..HEAD" 2>/dev/null || echo 0)" -gt 0 ] || return 1
+  conv="$(BRAIN_SYSTEM="$SYS" bash "$SYS/apps/github/skills/git-workflow/conventions.sh" "$pdir" 2>/dev/null)"
+  [ "$(printf '%s\n' "$conv" | awk '$1 == "autopublish" { print $2 }')" = on ] || return 1
+  case "$(printf '%s\n' "$conv" | awk '$1 == "delivery" { print $2 }')" in push|pr) ;; *) return 1 ;; esac
+  # Merged into the base already, as far as this Mac knows: nothing to publish.
+  base="$(printf '%s\n' "$conv" | awk '$1 == "base" { print $2 }')"
+  ! git -C "$dir" rev-parse -q --verify "refs/remotes/$remote/$base" >/dev/null 2>&1 \
+    || [ "$(git -C "$dir" rev-list --count "$remote/$base..HEAD" 2>/dev/null || echo 0)" -gt 0 ] || return 1
+  ! github_busy "$dir" || return 1
+  echo "$head" > "$pdir/.github-autopublished"
+  out="$( (github_publish "$(basename "$pdir")") 2>&1 )" || rc=$?
+  printf 'publish %s %s\n%s\n' "$rc" "$(date +%s)" "$out" > "$pdir/github-last.txt.tmp" && mv "$pdir/github-last.txt.tmp" "$pdir/github-last.txt"
+  info "github: $(basename "$pdir") is finished — published by itself ($([ "$rc" = 0 ] && echo done || echo "refused, see its GitHub page"))"
+  github_refresh "$pdir"
+  return 0
 }
 
 # ---------- the Studio's GitHub page ------------------------------------------------
@@ -419,8 +469,9 @@ github_onto_branch() { # project-memory-folder
   case ",$protected,$base,," in
     *",$cur,"*) ;;
     *) if github_claimed "$pdir" "$dir" "$cur"; then
-         [ -z "$(git -C "$dir" status --porcelain 2>/dev/null || true)" ] \
-           || { info "github: '$cur' is another task's branch and has uncommitted changes — commit or stash them first"; return 1; }
+         local dirty; dirty="$(github_dirty "$dir")"
+         [ -z "$dirty" ] \
+           || { info "github: '$cur' is another task's branch and has uncommitted changes ($dirty) — commit, stash or git-ignore them first"; return 1; }
        else info "github: working on '$cur', not '$want' — switch yourself if that is not the task's"; return 0; fi ;;
   esac
   if git -C "$dir" rev-parse -q --verify "refs/heads/$want" >/dev/null 2>&1; then

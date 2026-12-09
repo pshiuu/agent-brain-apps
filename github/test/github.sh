@@ -49,6 +49,7 @@ has "$(git -C "$T/work" commit -q --allow-empty -m "feat: $(printf 'x%.0s' {1..7
 git -C "$T/work" commit -q --allow-empty -m "feat(thing): add the thing"
 touch "$T/work/loose"
 no "uncommitted changes: refused" github_publish p1
+has "$( (github_publish p1) 2>&1)" "uncommitted changes (loose)" "and the files are named"
 rm "$T/work/loose"
 yes "a clean branch of conventional commits is pushed" github_publish p1
 is "$(git -C "$T/origin.git" log -1 --format=%s feature/thing)" "feat(thing): add the thing" "and is on origin"
@@ -142,6 +143,8 @@ is "$(jq_ uncommitted <<<"$S")" 0 "not the files changed on another task's branc
 is "$(jq_ uncommitted <<<"$(github_status "$MEM/projects/invoice-export")")" 1 "which the checked-out task shows"
 echo "delivery push" >> "$SYS/config/github.conf"
 has "$( (github_publish login-crash) 2>&1)" "not this task's 'fix/login-crash'" "publish never pushes another task's branch"
+has "$(github_project_check login-crash 2>&1)" "uncommitted changes (wip.txt)" "another task's branch with files in the way: refused, naming them"
+is "$(branch3)" feature/invoice-export "and left where it is"
 rm "$T/w3/wip.txt"
 github_project_check login-crash >/dev/null
 is "$(branch3)" fix/login-crash "a phase on another task's branch goes to its own"
@@ -200,4 +203,36 @@ has "$(last)" "A phase is running" "nothing is touched while a phase runs in tha
 rm "$P5/phases/build.running" "$T/w5/z.txt"
 printf 'base dev\nprotected main,dev\ndelivery pr\n' > "$SYS/config/github.conf"
 is "$(jq_ base_found <<<"$(github_status "$P5")")" false "a base this repo never had is said, not counted as no commits"
+
+section "a finished task publishes itself"
+mkdir -p "$SYS/playbooks/book"; printf 'build  dev\nretro  retro\n' > "$SYS/playbooks/book/phases"
+printf 'base main\nprotected main\ndelivery push\n' > "$SYS/config/github.conf"
+git init -q --bare "$T/o6.git"; git init -q -b main "$T/w6"; git -C "$T/w6" remote add origin "$T/o6.git"
+git -C "$T/w6" commit -q --allow-empty -m start; git -C "$T/w6" push -q origin main
+mk ap book "$T/w6"; P6="$MEM/projects/ap"; echo "INTEGRATIONS=github" >> "$P6/project.env"; mkdir -p "$P6/phases"
+github_project_check ap >/dev/null; git -C "$T/w6" commit -q --allow-empty -m "add a"
+no "a playbook not finished: nothing is published" github_autopublish "$P6"
+touch "$P6/phases/build.done" "$P6/phases/retro.done"
+yes "finished: it publishes" github_autopublish "$P6"
+is "$(git -C "$T/o6.git" log -1 --format=%s feature/ap 2>/dev/null)" "add a" "the branch is on GitHub"
+is "$(head -1 "$P6/github-last.txt" | cut -d' ' -f1-2)" "publish 0" "and the GitHub page says what it did"
+no "GitHub has it all: not again" github_autopublish "$P6"
+git -C "$T/w6" commit -q --allow-empty -m "add b"; echo x > "$T/w6/loose"
+yes "a new commit after the task finished: it tries again" github_autopublish "$P6"
+has "$(cat "$P6/github-last.txt")" "(loose)" "a refusal is on the page, naming the files"
+no "and the same commit is tried once, not every minute" github_autopublish "$P6"
+rm "$T/w6/loose"; git -C "$T/w6" commit -q --allow-empty -m "add c"
+echo "autopublish off" >> "$SYS/config/github.conf"
+no "autopublish off: left to the human" github_autopublish "$P6"
+sed -i.x 's/^autopublish off$/autopublish on/; s/^delivery push$/delivery local/' "$SYS/config/github.conf"
+no "delivery local: nothing leaves the machine" github_autopublish "$P6"
+sed -i.x 's/^delivery local$/delivery push/' "$SYS/config/github.conf"
+sed -i.x 's/^INTEGRATIONS=github$/INTEGRATIONS="github agencyos-sync"/' "$P6/project.env"
+no "another app is linked too: that app delivers it" github_autopublish "$P6"
+sed -i.x 's/^INTEGRATIONS=.*/INTEGRATIONS=github/' "$P6/project.env"
+git -C "$T/w6" switch -q main
+no "the checkout moved on to another branch: left alone" github_autopublish "$P6"
+git -C "$T/w6" switch -q feature/ap
+yes "back on its branch: published" github_autopublish "$P6"
+is "$(git -C "$T/o6.git" log -1 --format=%s feature/ap)" "add c" "with every commit"
 finish

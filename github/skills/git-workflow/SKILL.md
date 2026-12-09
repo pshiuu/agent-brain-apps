@@ -25,6 +25,7 @@ GitHub settings, which win over the defaults, so the output is the whole answer:
 | `commits` | `plain`: an imperative subject of at most 72 characters. `conventional`: `type(scope): subject`, at most 72 characters, type one of feat, fix, chore, docs, refactor, test, perf, style, build, ci, revert |
 | `delivery` | what happens once the work is done: `local` (commits stay here), `push` or `pr`. Never yours to do, see below |
 | `draft`, `reviewers` | for the pull request the host opens |
+| `autopublish` | `on`: the host publishes by itself once the playbook is finished. Never yours to do either |
 
 ## The branch
 
@@ -50,7 +51,8 @@ secrets, `.env` files, credentials, `node_modules` or build output.
 ## Publishing is the host's
 
 Never push and never open a pull request yourself: a sandbox holds no GitHub credential,
-on purpose. With `delivery` `push` or `pr` the human runs `brain github publish` on the
-host (or an app that delivers for this project does it), which checks the branch and the
+on purpose. With `delivery` `push` or `pr` the host publishes once the playbook is finished
+(`autopublish`), or the human runs `brain github publish` (or an app that delivers for this
+project does it), which checks the branch and the
 commit style against these same conventions first. Say in your summary that the branch is
 ready to publish.
